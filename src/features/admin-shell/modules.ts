@@ -149,12 +149,14 @@ export const ADMIN_MODULES: readonly AdminModule[] = [
     slug: "leads",
     label: "Leads",
     icon: Target,
-    description: "Visão do CRM para contatos em estágio inicial, com origem, UTM e consentimento.",
+    description:
+      "Lista de espera e demais leads do CRM, com origem, UTM, consentimento de marketing e exportação.",
     phase: 1,
     status: "Em desenvolvimento",
     roles: ALL_STAFF,
     dependencies: ["CRM (E5)", "Captura de lead com consentimento (E6)"],
-    delivery: "Entra com a entrega E6, depois de política de privacidade e consentimento prontos.",
+    delivery:
+      "Lista, busca, filtros, ficha com UTM e consentimentos, mudança de estágio e CSV. Depende do formulário da landing gravar os leads.",
   },
   {
     id: "crm",
