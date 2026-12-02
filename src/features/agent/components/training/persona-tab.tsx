@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Plus } from "lucide-react";
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
@@ -6,35 +6,18 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isAuthError } from "@/features/auth/error-codes";
 import { cn } from "@/lib/utils";
-import {
-  createDraftVersionFn,
-  getAgentVersionFn,
-  listAgentVersionsFn,
-} from "../../functions/versions";
+import { createDraftVersionFn } from "../../functions/versions";
 import { VERSIONS_KEY, versionKey } from "./queries";
+import { useVersionSelection } from "./use-version-selection";
 import { VersionEditor } from "./version-editor";
 import { formatVersionDate } from "./format-date";
 import { VersionStatusBadge } from "./version-status-badge";
 
 export function PersonaTab({ canPublish }: { canPublish: boolean }) {
   const queryClient = useQueryClient();
-  const [selectedId, setSelectedId] = useState<number | null>(null);
   const [dirty, setDirty] = useState(false);
-
-  const list = useQuery({ queryKey: VERSIONS_KEY, queryFn: () => listAgentVersionsFn() });
-  const versions = list.data ?? [];
-  const activeVersion = versions.find((v) => v.status === "active") ?? null;
-  const currentId =
-    (versions.some((v) => v.id === selectedId) ? selectedId : null) ??
-    activeVersion?.id ??
-    versions[0]?.id ??
-    null;
-
-  const detail = useQuery({
-    queryKey: versionKey(currentId ?? 0),
-    queryFn: () => getAgentVersionFn({ data: { id: currentId ?? 0 } }),
-    enabled: currentId !== null,
-  });
+  const { list, versions, activeVersion, currentId, setSelectedId, detail } =
+    useVersionSelection("active");
 
   const create = useMutation({
     mutationFn: () => createDraftVersionFn({ data: {} }),

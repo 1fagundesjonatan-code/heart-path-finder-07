@@ -4,6 +4,7 @@ import {
   createIdGenerator,
   createUIMessageStream,
   createUIMessageStreamResponse,
+  isStepCount,
   streamText,
   toUIMessageStream,
   validateUIMessages,
@@ -24,8 +25,11 @@ import {
   MAX_USER_MESSAGE_CHARS,
 } from "./domain/chat-input";
 import { CRISIS_RESPONSE, detectCrisisSignals } from "./domain/crisis";
+import { identitySchema } from "./domain/identity";
+import { createSearchKnowledgeTool } from "./knowledge/search.server";
 
 const HISTORY_LIMIT = 30;
+const MAX_TOOL_STEPS = 4;
 const INSTRUCTIONS_MAX_CHARS = 32_000;
 const GENERIC_ERROR = "Não foi possível gerar a resposta agora. Tente de novo em instantes.";
 
@@ -131,6 +135,19 @@ async function loadHistory(
     .map((row) => ({ id: row.id, role: row.role, parts: row.parts }) as ChatUIMessage);
 }
 
+async function hasReadyKnowledge(supabase: ChatAuth["supabase"]): Promise<boolean> {
+  const { count, error } = await supabase
+    .from("ai_knowledge_documents")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "ready")
+    .eq("enabled", true);
+  if (error) {
+    console.error("chat: falha ao checar base de conhecimento", { code: error.code });
+    return false;
+  }
+  return (count ?? 0) > 0;
+}
+
 async function saveMessage(
   supabase: ChatAuth["supabase"],
   conversationId: string,
@@ -183,7 +200,7 @@ export async function handleChatRequest(request: Request, auth: ChatAuth): Promi
 
   const versionResult = await supabase
     .from("ai_agent_versions")
-    .select("persona, type_guides, model, max_output_tokens")
+    .select("persona, type_guides, identity, knowledge_enabled, model, max_output_tokens")
     .eq("id", conversation.agent_version_id)
     .maybeSingle();
   const version = versionResult.data;
@@ -276,17 +293,32 @@ export async function handleChatRequest(request: Request, auth: ChatAuth): Promi
   };
 
   const guides = typeGuidesSchema.safeParse(version.type_guides);
+  const identity = identitySchema.safeParse(version.identity);
+  const knowledgeAvailable = version.knowledge_enabled && (await hasReadyKnowledge(supabase));
+  const tools = knowledgeAvailable
+    ? {
+        searchKnowledge: createSearchKnowledgeTool(supabase, {
+          user_id: userId,
+          conversation_id: conversation.id,
+          agent_version_id: conversation.agent_version_id,
+        }),
+      }
+    : undefined;
   const result = streamText({
     model: chatModel(version.model),
     instructions: buildInstructions({
       version: { persona: version.persona, typeGuides: guides.success ? guides.data : {} },
+      identity: identity.success ? identity.data : {},
+      channel: "playground",
       enneagramType: conversation.simulated_type,
       examples: [],
-      knowledgeAvailable: false,
+      knowledgeAvailable,
       crisis: false,
       maxChars: INSTRUCTIONS_MAX_CHARS,
     }),
-    messages: await convertToModelMessages(messages),
+    messages: await convertToModelMessages(messages, { tools }),
+    tools,
+    stopWhen: isStepCount(MAX_TOOL_STEPS),
     maxOutputTokens: version.max_output_tokens,
     onError: ({ error }) => {
       console.error("chat: falha do provedor", {

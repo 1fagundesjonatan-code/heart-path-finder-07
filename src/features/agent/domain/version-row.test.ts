@@ -9,6 +9,7 @@ const row: AgentVersionRow = {
   model: "gpt-5.4-mini",
   persona: "P",
   type_guides: { "1": "g1", "2": 5 },
+  identity: { name: "Aurora" },
   max_output_tokens: 800,
   knowledge_enabled: true,
   created_at: "2026-11-27T10:00:00Z",

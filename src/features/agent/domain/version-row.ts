@@ -1,4 +1,5 @@
 import type { AgentVersion, AgentVersionStatus } from "../types";
+import { identitySchema } from "./identity";
 
 export type AgentVersionRow = {
   id: number;
@@ -8,6 +9,7 @@ export type AgentVersionRow = {
   model: string;
   persona: string;
   type_guides: unknown;
+  identity: unknown;
   max_output_tokens: number;
   knowledge_enabled: boolean;
   created_at: string;
@@ -46,6 +48,7 @@ export function toAgentVersion(
     publishedByName: row.published_by ? (names.get(row.published_by) ?? null) : null,
     persona: row.persona,
     typeGuides: toGuides(row.type_guides),
+    identity: identitySchema.parse(row.identity),
     maxOutputTokens: row.max_output_tokens,
     knowledgeEnabled: row.knowledge_enabled,
   };
