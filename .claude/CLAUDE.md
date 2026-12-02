@@ -35,6 +35,16 @@ Ver `.env.example` (nomes sem valores).
 | `VITE_SUPABASE_URL` | Pública (bundle) |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Pública (bundle), protegida por RLS |
 | `SUPABASE_SERVICE_ROLE_KEY` | Segredo, somente servidor |
+| `INNGEST_DEV` | Servidor, `1` em dev local (dispensa as chaves) |
+| `INNGEST_EVENT_KEY` | Servidor, obrigatória em produção (enviar eventos) |
+| `INNGEST_SIGNING_KEY` | Segredo, somente servidor, obrigatória em produção (verifica as chamadas do Inngest em `/api/inngest`) |
+| `META_APP_ID` | Servidor (WhatsApp, devolvida por `getEmbeddedSignupConfigFn`) |
+| `META_APP_SECRET` | Segredo, somente servidor (troca do code e HMAC do webhook) |
+| `META_CONFIG_ID` | Servidor (config_id do Cadastro Incorporado) |
+| `META_GRAPH_VERSION` | Servidor, padrão `v27.0` |
+| `WHATSAPP_WEBHOOK_VERIFY_TOKEN` | Segredo, somente servidor (GET de verificação do webhook) |
+| `WHATSAPP_TOKEN_ENCRYPTION_KEY` | Segredo, somente servidor, 32 bytes em base64 (AES-256-GCM do token do negócio) |
+| `WHATSAPP_CONTACT_DAILY_LIMIT` | Servidor, respostas por contato por dia (padrão 30) |
 
 No GitHub (secrets do repositório): `VERCEL_TOKEN`, `VERCEL_ORG_ID`. As variáveis do app ficam no projeto da Vercel. O build não exige as variáveis (são validadas em runtime).
 
@@ -46,6 +56,7 @@ pnpm build       # build de produção (.vercel/output)
 pnpm test        # vitest run
 pnpm lint        # eslint
 pnpm typecheck   # tsc --noEmit
+pnpm inngest:dev # Inngest dev server (UI em :8288); rodar junto com `pnpm dev` e INNGEST_DEV=1
 ```
 
 ## Decisões

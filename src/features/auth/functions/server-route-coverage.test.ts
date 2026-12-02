@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 
 const ROUTES_DIR = join(process.cwd(), "src", "routes");
 const PUBLIC_MARKER = "// public-server-route";
-const EXPECTED_PUBLIC: string[] = [];
+const EXPECTED_PUBLIC = ["src/routes/api/inngest.ts", "src/routes/api/whatsapp/webhook.ts"];
 
 function listRouteFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -16,7 +16,10 @@ function listRouteFiles(dir: string): string[] {
 
 /** Rotas de servidor = arquivos de rota que declaram `server:` com `handlers`. */
 const serverRoutes = listRouteFiles(ROUTES_DIR)
-  .map((file) => ({ file: relative(process.cwd(), file), source: readFileSync(file, "utf8") }))
+  .map((file) => ({
+    file: relative(process.cwd(), file).replaceAll("\\", "/"),
+    source: readFileSync(file, "utf8"),
+  }))
   .filter(({ source }) => /\bhandlers\s*:/.test(source));
 
 describe("rotas de servidor", () => {
@@ -33,6 +36,12 @@ describe("rotas de servidor", () => {
       expect(guarded && isPublic, "não pode ter guarda e marcador público juntos").toBe(false);
     },
   );
+
+  test.each(
+    serverRoutes.filter((r) => r.source.includes(PUBLIC_MARKER)).map((r) => [r.file, r] as const),
+  )("%s pública verifica assinatura (serve( ou verifyMetaSignature)", (_file, route) => {
+    expect(/\bserve\(|\bverifyMetaSignature\(/.test(route.source)).toBe(true);
+  });
 
   test("apenas as rotas esperadas são públicas", () => {
     expect(serverRoutes.filter((r) => r.source.includes(PUBLIC_MARKER)).map((r) => r.file)).toEqual(
