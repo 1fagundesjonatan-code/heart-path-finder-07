@@ -4,6 +4,7 @@ import { requireRole } from "@/features/auth/functions/require-role";
 import { createServiceRoleClient } from "@/integrations/supabase/admin-client.server";
 import { STAFF_ROLES } from "@/shared/roles";
 import {
+  completeManualConnection,
   completeSignup,
   ConnectionError,
   disconnectConnection,
@@ -11,6 +12,7 @@ import {
   refreshConnection,
   type ConnectionDeps,
   type ConnectionStatus,
+  type ManualConnectionResult,
 } from "../whatsapp/connection.server";
 import { getMetaEnv, getTokenEncryptionKey } from "../whatsapp/env.server";
 import { createGraphClient } from "../whatsapp/graph-client.server";
@@ -29,6 +31,17 @@ const signupSchema = z.object({
   phoneNumberId: z.string().trim().min(1).max(64).optional(),
   /** Payload cru do evento da sessão do popup; só `waba_id` e `phone_number_id` são usados. */
   sessionInfo: z.record(z.string(), z.unknown()).optional(),
+});
+const manualConnectionSchema = z.object({
+  wabaId: z
+    .string()
+    .trim()
+    .regex(/^d{5,32}$/),
+  phoneNumberId: z
+    .string()
+    .trim()
+    .regex(/^d{5,32}$/),
+  accessToken: z.string().trim().min(20).max(1000),
 });
 const agentSettingsSchema = z.object({
   agentEnabled: z.boolean(),
@@ -130,6 +143,18 @@ export const completeEmbeddedSignupFn = createServerFn({ method: "POST" })
       return { ok: true, connection };
     } catch (error) {
       return surface("completeEmbeddedSignup", error, "Não foi possível concluir a conexão.");
+    }
+  });
+
+export const connectWhatsappManuallyFn = createServerFn({ method: "POST" })
+  .middleware([requireRole(ADMIN)])
+  .inputValidator((data: unknown) => manualConnectionSchema.parse(data))
+  .handler(async ({ data, context }): Promise<{ ok: true } & ManualConnectionResult> => {
+    try {
+      const result = await completeManualConnection(connectionDeps(), data, context.userId);
+      return { ok: true, ...result };
+    } catch (error) {
+      return surface("connectWhatsappManually", error, "Não foi possível concluir a conexão.");
     }
   });
 
