@@ -2,7 +2,6 @@ import { spawn } from "node:child_process";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import ffmpegInstaller from "@ffmpeg-installer/ffmpeg";
 import { transcribe } from "ai";
 import { transcriptionModel } from "@/integrations/ai/provider.server";
 import { IngestError, INGEST_MESSAGES } from "../domain/knowledge-ingest";
@@ -17,9 +16,16 @@ const FFMPEG_TIMEOUT_MS = 240_000;
 const TRANSCRIBE_TIMEOUT_MS = 180_000;
 const STDERR_TAIL_CHARS = 2_000;
 
-function runFfmpeg(args: string[]): Promise<{ code: number | null; stderr: string }> {
+// Import sob demanda: se o binario faltar no bundle, so o video falha, nao o servidor inteiro.
+async function ffmpegPath(): Promise<string> {
+  const { default: installer } = await import("@ffmpeg-installer/ffmpeg");
+  return installer.path;
+}
+
+async function runFfmpeg(args: string[]): Promise<{ code: number | null; stderr: string }> {
+  const binary = await ffmpegPath();
   return new Promise((resolve, reject) => {
-    const child = spawn(ffmpegInstaller.path, args, {
+    const child = spawn(binary, args, {
       stdio: ["ignore", "ignore", "pipe"],
       timeout: FFMPEG_TIMEOUT_MS,
       killSignal: "SIGKILL",
