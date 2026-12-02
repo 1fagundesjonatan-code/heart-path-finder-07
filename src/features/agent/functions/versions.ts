@@ -19,7 +19,7 @@ import type {
 type Client = SupabaseClient<Database>;
 
 const COLUMNS =
-  "id, version, status, label, model, persona, type_guides, max_output_tokens, knowledge_enabled, created_at, created_by, published_at, published_by";
+  "id, version, status, label, model, persona, type_guides, identity, max_output_tokens, knowledge_enabled, created_at, created_by, published_at, published_by";
 const MAX_INSERT_ATTEMPTS = 3;
 
 async function loadNames(supabase: Client, rows: readonly AgentVersionRow[]) {
@@ -57,7 +57,7 @@ async function respondWith(supabase: Client, id: number): Promise<VersionActionR
 
 type DraftContent = Pick<
   AgentVersion,
-  "label" | "persona" | "typeGuides" | "model" | "maxOutputTokens" | "knowledgeEnabled"
+  "label" | "persona" | "typeGuides" | "identity" | "model" | "maxOutputTokens" | "knowledgeEnabled"
 >;
 
 /** Sem origem explícita copia a ativa (ordem alfabética do status: active vem antes); sem nenhuma, usa o texto inicial. */
@@ -76,6 +76,7 @@ async function resolveSource(supabase: Client, fromVersionId?: number): Promise<
     label: null,
     persona: STARTER_PERSONA,
     typeGuides: {},
+    identity: {},
     model: STARTER_MODEL,
     maxOutputTokens: STARTER_MAX_OUTPUT_TOKENS,
     knowledgeEnabled: true,
@@ -115,6 +116,7 @@ async function insertDraft(
         label: source.label,
         persona: source.persona,
         type_guides: { ...source.typeGuides },
+        identity: { ...source.identity },
         model: source.model,
         max_output_tokens: source.maxOutputTokens,
         knowledge_enabled: source.knowledgeEnabled,
@@ -186,6 +188,7 @@ export const updateDraftVersionFn = createServerFn({ method: "POST" })
         label: data.label,
         persona: data.persona,
         type_guides: data.typeGuides,
+        ...(data.identity ? { identity: data.identity } : {}),
         model: data.model,
         max_output_tokens: data.maxOutputTokens,
         knowledge_enabled: data.knowledgeEnabled,

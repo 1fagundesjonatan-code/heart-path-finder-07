@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CHAT_MODEL_IDS } from "@/integrations/ai/models";
+import { identitySchema } from "./domain/identity";
 
 export const MAX_PERSONA_CHARS = 12_000;
 export const MAX_TYPE_GUIDE_CHARS = 4_000;
@@ -27,6 +28,8 @@ export const updateDraftSchema = z.object({
   typeGuides: z
     .record(z.enum(TYPE_KEYS), z.string().trim().max(MAX_TYPE_GUIDE_CHARS))
     .transform((guides) => Object.fromEntries(Object.entries(guides).filter(([, text]) => text))),
+  /** Ausente mantém a identidade atual do rascunho. */
+  identity: identitySchema.optional(),
   model: z.enum(CHAT_MODEL_IDS),
   maxOutputTokens: z.number().int().min(MIN_OUTPUT_TOKENS).max(MAX_OUTPUT_TOKENS),
   knowledgeEnabled: z.boolean(),

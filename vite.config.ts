@@ -16,6 +16,6 @@ export default defineConfig(({ command }) => ({
     viteReact(),
     tailwindcss(),
     // Nitro so no build: em dev o preset vercel tenta emular o runtime da Vercel e o SSR fica indisponivel.
-    command === "build" && nitro({ preset: "vercel" }),
+    command === "build" && nitro({ preset: "vercel", vercel: { functions: { maxDuration: 300 } } }),
   ],
 }));

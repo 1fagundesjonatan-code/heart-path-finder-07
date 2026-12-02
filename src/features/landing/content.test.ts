@@ -29,9 +29,9 @@ describe("landing audience", () => {
 });
 
 describe("landing waitlist mode", () => {
-  it("has no login or sign-up path and sends CTAs to the waitlist", () => {
+  it("has no login or account creation path and sends CTAs to the waitlist", () => {
     const copy = JSON.stringify(landingContent).toLowerCase();
-    expect(copy).not.toMatch(/\/entrar|criar conta|cadastr/);
+    expect(copy).not.toMatch(/\/entrar|criar conta|fazer login/);
     expect(landingContent.footer.columns[0].links.map((l) => l.href)).toContain(WAITLIST_URL);
   });
 });

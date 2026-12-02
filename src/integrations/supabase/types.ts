@@ -45,6 +45,7 @@ export type Database = {
           created_at: string;
           created_by: string | null;
           id: number;
+          identity: NonNullable<Json>;
           knowledge_enabled: boolean;
           label: string | null;
           max_output_tokens: number;
@@ -62,6 +63,7 @@ export type Database = {
           created_at?: string;
           created_by?: string | null;
           id?: never;
+          identity?: NonNullable<Json>;
           knowledge_enabled?: boolean;
           label?: string | null;
           max_output_tokens?: number;
@@ -78,6 +80,7 @@ export type Database = {
           created_at?: string;
           created_by?: string | null;
           id?: never;
+          identity?: NonNullable<Json>;
           knowledge_enabled?: boolean;
           label?: string | null;
           max_output_tokens?: number;
@@ -134,6 +137,100 @@ export type Database = {
           },
         ];
       };
+      ai_knowledge_chunks: {
+        Row: {
+          chunk_index: number;
+          content: string;
+          document_id: string;
+          embedding: string;
+          id: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          chunk_index: number;
+          content: string;
+          document_id: string;
+          embedding: string;
+          id?: never;
+        };
+        Update: {
+          chunk_index?: number;
+          content?: string;
+          document_id?: string;
+          embedding?: string;
+          id?: never;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ai_knowledge_chunks_document_id_fkey";
+            columns: ["document_id"];
+            isOneToOne: false;
+            referencedRelation: "ai_knowledge_documents";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      ai_knowledge_documents: {
+        Row: {
+          char_count: number | null;
+          chunk_count: number | null;
+          created_at: string;
+          created_by: string | null;
+          enabled: boolean;
+          error_message: string | null;
+          extracted_text: string | null;
+          id: string;
+          mime_type: string | null;
+          size_bytes: number | null;
+          source_text: string | null;
+          source_type: string;
+          stage: string | null;
+          status: string;
+          storage_path: string | null;
+          title: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          char_count?: number | null;
+          chunk_count?: number | null;
+          created_at?: string;
+          created_by?: string | null;
+          enabled?: boolean;
+          error_message?: string | null;
+          extracted_text?: string | null;
+          id?: string;
+          mime_type?: string | null;
+          size_bytes?: number | null;
+          source_text?: string | null;
+          source_type: string;
+          stage?: string | null;
+          status?: string;
+          storage_path?: string | null;
+          title: string;
+          updated_at?: string;
+        };
+        Update: {
+          char_count?: number | null;
+          chunk_count?: number | null;
+          created_at?: string;
+          created_by?: string | null;
+          enabled?: boolean;
+          error_message?: string | null;
+          extracted_text?: string | null;
+          id?: string;
+          mime_type?: string | null;
+          size_bytes?: number | null;
+          source_text?: string | null;
+          source_type?: string;
+          stage?: string | null;
+          status?: string;
+          storage_path?: string | null;
+          title?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       ai_messages: {
         Row: {
           conversation_id: string;
@@ -177,6 +274,7 @@ export type Database = {
           cached_input_tokens: number;
           conversation_id: string | null;
           crisis_detected: boolean;
+          document_id: string | null;
           error_code: string | null;
           feature: string;
           id: number;
@@ -186,6 +284,7 @@ export type Database = {
           output_tokens: number;
           status: string;
           user_id: string | null;
+          whatsapp_conversation_id: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -194,6 +293,7 @@ export type Database = {
           cached_input_tokens?: number;
           conversation_id?: string | null;
           crisis_detected?: boolean;
+          document_id?: string | null;
           error_code?: string | null;
           feature: string;
           id?: never;
@@ -203,6 +303,7 @@ export type Database = {
           output_tokens?: number;
           status: string;
           user_id?: string | null;
+          whatsapp_conversation_id?: string | null;
         };
         Update: {
           agent_version_id?: number | null;
@@ -210,6 +311,7 @@ export type Database = {
           cached_input_tokens?: number;
           conversation_id?: string | null;
           crisis_detected?: boolean;
+          document_id?: string | null;
           error_code?: string | null;
           feature?: string;
           id?: never;
@@ -219,6 +321,7 @@ export type Database = {
           output_tokens?: number;
           status?: string;
           user_id?: string | null;
+          whatsapp_conversation_id?: string | null;
         };
         Relationships: [
           {
@@ -233,6 +336,20 @@ export type Database = {
             columns: ["conversation_id"];
             isOneToOne: false;
             referencedRelation: "ai_conversations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ai_usage_document_fk";
+            columns: ["document_id"];
+            isOneToOne: false;
+            referencedRelation: "ai_knowledge_documents";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ai_usage_whatsapp_conversation_id_fkey";
+            columns: ["whatsapp_conversation_id"];
+            isOneToOne: false;
+            referencedRelation: "whatsapp_conversations";
             referencedColumns: ["id"];
           },
         ];
@@ -1098,6 +1215,205 @@ export type Database = {
         };
         Relationships: [];
       };
+      whatsapp_connections: {
+        Row: {
+          access_token_ciphertext: string;
+          agent_allowlist: string[];
+          agent_enabled: boolean;
+          business_id: string | null;
+          connected_by: string | null;
+          contacts_sync_request_id: string | null;
+          created_at: string;
+          disconnected_at: string | null;
+          display_phone_number: string | null;
+          history_sync_request_id: string | null;
+          id: number;
+          onboarded_at: string;
+          phone_number_id: string;
+          quality_rating: string | null;
+          status: string;
+          sync_error: string | null;
+          updated_at: string;
+          verified_name: string | null;
+          waba_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          access_token_ciphertext: string;
+          agent_allowlist?: string[];
+          agent_enabled?: boolean;
+          business_id?: string | null;
+          connected_by?: string | null;
+          contacts_sync_request_id?: string | null;
+          created_at?: string;
+          disconnected_at?: string | null;
+          display_phone_number?: string | null;
+          history_sync_request_id?: string | null;
+          id?: never;
+          onboarded_at?: string;
+          phone_number_id: string;
+          quality_rating?: string | null;
+          status?: string;
+          sync_error?: string | null;
+          updated_at?: string;
+          verified_name?: string | null;
+          waba_id: string;
+        };
+        Update: {
+          access_token_ciphertext?: string;
+          agent_allowlist?: string[];
+          agent_enabled?: boolean;
+          business_id?: string | null;
+          connected_by?: string | null;
+          contacts_sync_request_id?: string | null;
+          created_at?: string;
+          disconnected_at?: string | null;
+          display_phone_number?: string | null;
+          history_sync_request_id?: string | null;
+          id?: never;
+          onboarded_at?: string;
+          phone_number_id?: string;
+          quality_rating?: string | null;
+          status?: string;
+          sync_error?: string | null;
+          updated_at?: string;
+          verified_name?: string | null;
+          waba_id?: string;
+        };
+        Relationships: [];
+      };
+      whatsapp_contacts: {
+        Row: {
+          bsuid: string;
+          connection_id: number;
+          created_at: string;
+          display_name: string | null;
+          id: string;
+          notice_sent_at: string | null;
+          opted_out_at: string | null;
+          phone: string | null;
+          username: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          bsuid: string;
+          connection_id: number;
+          created_at?: string;
+          display_name?: string | null;
+          id?: string;
+          notice_sent_at?: string | null;
+          opted_out_at?: string | null;
+          phone?: string | null;
+          username?: string | null;
+        };
+        Update: {
+          bsuid?: string;
+          connection_id?: number;
+          created_at?: string;
+          display_name?: string | null;
+          id?: string;
+          notice_sent_at?: string | null;
+          opted_out_at?: string | null;
+          phone?: string | null;
+          username?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_contacts_connection_id_fkey";
+            columns: ["connection_id"];
+            isOneToOne: false;
+            referencedRelation: "whatsapp_connections";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      whatsapp_conversations: {
+        Row: {
+          agent_paused_until: string | null;
+          contact_id: string;
+          created_at: string;
+          id: string;
+          last_inbound_at: string | null;
+          last_message_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          agent_paused_until?: string | null;
+          contact_id: string;
+          created_at?: string;
+          id?: string;
+          last_inbound_at?: string | null;
+          last_message_at?: string;
+        };
+        Update: {
+          agent_paused_until?: string | null;
+          contact_id?: string;
+          created_at?: string;
+          id?: string;
+          last_inbound_at?: string | null;
+          last_message_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_conversations_contact_id_fkey";
+            columns: ["contact_id"];
+            isOneToOne: true;
+            referencedRelation: "whatsapp_contacts";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      whatsapp_messages: {
+        Row: {
+          body: string | null;
+          conversation_id: string;
+          created_at: string;
+          direction: string;
+          error_code: string | null;
+          id: number;
+          kind: string;
+          origin: string;
+          status: string;
+          wa_timestamp: string | null;
+          wamid: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          body?: string | null;
+          conversation_id: string;
+          created_at?: string;
+          direction: string;
+          error_code?: string | null;
+          id?: never;
+          kind?: string;
+          origin: string;
+          status: string;
+          wa_timestamp?: string | null;
+          wamid?: string | null;
+        };
+        Update: {
+          body?: string | null;
+          conversation_id?: string;
+          created_at?: string;
+          direction?: string;
+          error_code?: string | null;
+          id?: never;
+          kind?: string;
+          origin?: string;
+          status?: string;
+          wa_timestamp?: string | null;
+          wamid?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_messages_conversation_id_fkey";
+            columns: ["conversation_id"];
+            isOneToOne: false;
+            referencedRelation: "whatsapp_conversations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -1189,6 +1505,7 @@ export type Database = {
           created_at: string;
           created_by: string | null;
           id: number;
+          identity: NonNullable<Json>;
           knowledge_enabled: boolean;
           label: string | null;
           max_output_tokens: number;
@@ -1240,6 +1557,16 @@ export type Database = {
       };
       has_role: { Args: { p_role: Database["public"]["Enums"]["app_role"] }; Returns: boolean };
       is_staff: { Args: Record<PropertyKey, never>; Returns: boolean };
+      match_ai_knowledge: {
+        Args: { p_match_count?: number; p_min_similarity?: number; p_query_embedding: string };
+        Returns: {
+          chunk_id: number;
+          content: string;
+          document_id: string;
+          document_title: string;
+          similarity: number;
+        }[];
+      };
       resolve_acquisition: {
         Args: { p_landing_slug: string; p_utm: Json };
         Returns: {
@@ -1264,6 +1591,14 @@ export type Database = {
           p_utm?: Json;
         };
         Returns: number;
+      };
+      whatsapp_set_agent_paused: {
+        Args: { p_conversation_id: string; p_paused: boolean };
+        Returns: undefined;
+      };
+      whatsapp_update_agent_settings: {
+        Args: { p_agent_enabled: boolean; p_allowlist: string[] };
+        Returns: undefined;
       };
     };
     Enums: {

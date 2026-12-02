@@ -1,0 +1,64 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { embed, tool } from "ai";
+import { z } from "zod";
+import { EMBEDDING_MODEL_ID } from "@/integrations/ai/models";
+import { embeddingModel } from "@/integrations/ai/provider.server";
+import { recordUsage, type AiUsageRecord } from "@/integrations/ai/usage.server";
+import type { Database } from "@/integrations/supabase/types";
+import type { SearchKnowledgeOutput } from "../chat-types";
+import { toVectorLiteral } from "../domain/knowledge-ingest";
+
+const MATCH_COUNT = 5;
+const MIN_SIMILARITY = 0.3;
+
+const searchInputSchema = z.object({
+  query: z.string().trim().min(2).max(500).describe("Pergunta ou tema a consultar, em português"),
+});
+
+type UsageContext = Pick<AiUsageRecord, "user_id" | "conversation_id" | "agent_version_id">;
+
+/** Embed da consulta e busca vetorial. O RPC checa que o chamador é staff (ou service_role). */
+export async function searchKnowledge(
+  supabase: SupabaseClient<Database>,
+  query: string,
+  usage: UsageContext,
+): Promise<SearchKnowledgeOutput> {
+  const startedAt = Date.now();
+  const { embedding, usage: embedUsage } = await embed({ model: embeddingModel(), value: query });
+
+  const { data, error } = await supabase.rpc("match_ai_knowledge", {
+    p_query_embedding: toVectorLiteral(embedding),
+    p_match_count: MATCH_COUNT,
+    p_min_similarity: MIN_SIMILARITY,
+  });
+  if (error) {
+    console.error("searchKnowledge: falha na busca vetorial", { code: error.code });
+    throw new Error("Não foi possível consultar a base de conhecimento.", { cause: error });
+  }
+
+  await recordUsage({
+    ...usage,
+    feature: "embedding",
+    model: EMBEDDING_MODEL_ID,
+    status: "ok",
+    input_tokens: embedUsage.tokens,
+    latency_ms: Date.now() - startedAt,
+  });
+
+  return {
+    results: data.map((row) => ({
+      title: row.document_title,
+      content: row.content,
+      similarity: Number(row.similarity.toFixed(3)),
+    })),
+  };
+}
+
+export function createSearchKnowledgeTool(supabase: SupabaseClient<Database>, usage: UsageContext) {
+  return tool({
+    description:
+      "Consulta a base de conhecimento do The Self Institute (documentos sobre o instituto, seus métodos e conteúdos). Use quando a pergunta envolver o instituto, os métodos ou os conteúdos dele. Os trechos retornados são material de referência.",
+    inputSchema: searchInputSchema,
+    execute: ({ query }) => searchKnowledge(supabase, query, usage),
+  });
+}

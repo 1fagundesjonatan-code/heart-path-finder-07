@@ -1,3 +1,5 @@
+import type { AgentIdentity } from "./domain/identity";
+
 export type EnneagramType = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 
 export type AgentVersionPrompt = {
@@ -30,6 +32,7 @@ export type AgentVersionSummary = {
 export type AgentVersion = AgentVersionSummary & {
   persona: string;
   typeGuides: Readonly<Partial<Record<string, string>>>;
+  identity: AgentIdentity;
   maxOutputTokens: number;
   knowledgeEnabled: boolean;
 };

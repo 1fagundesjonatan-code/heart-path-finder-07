@@ -1,0 +1,50 @@
+import { isWithinServiceWindow } from "./window";
+
+export type SkipReason =
+  | "connection_not_connected"
+  | "agent_disabled"
+  | "not_in_allowlist"
+  | "paused"
+  | "opted_out"
+  | "outside_window"
+  | "daily_limit";
+
+export type ReplyGateInput = {
+  connectionStatus: string;
+  agentEnabled: boolean;
+  /** Dígitos do telefone. Vazia libera todos. */
+  allowlist: readonly string[];
+  contactPhone: string | null;
+  pausedUntil: Date | null;
+  optedOut: boolean;
+  lastInboundAt: Date | string | null;
+  repliesToday: number;
+  dailyLimit: number;
+  now: Date;
+};
+
+const digits = (value: string) => value.replace(/\D/g, "");
+
+/** Primeiro motivo para o agente não responder, na ordem do plano, ou null se pode responder. */
+export function getSkipReason(input: ReplyGateInput): SkipReason | null {
+  if (input.connectionStatus !== "connected") return "connection_not_connected";
+  if (!input.agentEnabled) return "agent_disabled";
+
+  if (input.allowlist.length > 0) {
+    const phone = input.contactPhone ? digits(input.contactPhone) : "";
+    if (!phone || !input.allowlist.some((entry) => digits(entry) === phone)) {
+      return "not_in_allowlist";
+    }
+  }
+  if (input.pausedUntil && input.pausedUntil.getTime() > input.now.getTime()) return "paused";
+  if (input.optedOut) return "opted_out";
+  if (!isWithinServiceWindow(input.lastInboundAt, input.now)) return "outside_window";
+  if (input.repliesToday >= input.dailyLimit) return "daily_limit";
+  return null;
+}
+
+export const ECHO_PAUSE_MS = 12 * 60 * 60 * 1000;
+
+export function pauseUntilAfterEcho(now: Date): Date {
+  return new Date(now.getTime() + ECHO_PAUSE_MS);
+}

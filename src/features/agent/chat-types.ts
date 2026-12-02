@@ -1,7 +1,15 @@
 import type { UIMessage } from "ai";
 import type { Json } from "@/integrations/supabase/types";
 
-export type ChatUIMessage = UIMessage<undefined, { crisis: Record<string, never> }>;
+export type SearchKnowledgeOutput = {
+  results: { title: string; content: string; similarity: number }[];
+};
+
+export type ChatTools = {
+  searchKnowledge: { input: { query: string }; output: SearchKnowledgeOutput };
+};
+
+export type ChatUIMessage = UIMessage<undefined, { crisis: Record<string, never> }, ChatTools>;
 
 export type ChatVersionOption = {
   id: number;
