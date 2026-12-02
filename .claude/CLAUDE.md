@@ -66,6 +66,6 @@ pnpm inngest:dev # Inngest dev server (UI em :8288); rodar junto com `pnpm dev` 
 - Deploy na Vercel por GitHub Actions: PR roda quality gates, push na `main` publica em produção.
 - Repositório do cliente: push e PR só quando combinado com o responsável; nunca push direto na `main`.
 - Versões de `@tanstack/react-router`, `@tanstack/react-start` e `@tanstack/router-plugin` fixadas (exatas): versões mais novas mudaram a API de server functions (`inputValidator`). Atualizar de forma deliberada.
-- `pnpm-workspace.yaml` desliga o build script do esbuild (`allowBuilds`), necessário para `pnpm install --frozen-lockfile` passar no pnpm 11.
+- `pnpm-workspace.yaml` declara todo build script em `allowBuilds` (esbuild e protobufjs desligados, `@ffmpeg-installer/linux-x64` ligado pra dar permissão de execução ao ffmpeg na Vercel): o pnpm 11 falha o `install` com script não declarado.
 - `src/routeTree.gen.ts` e `src/integrations/supabase/types.ts` são gerados: não editar à mão.
 - Identificadores em inglês; textos de UI em pt-BR.
