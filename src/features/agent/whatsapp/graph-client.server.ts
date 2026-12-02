@@ -60,6 +60,13 @@ const tokenSchema = z.object({ access_token: z.string().min(1) });
 const phoneListSchema = z.object({ data: z.array(phoneNumberSchema) });
 const sendSchema = z.object({ messages: z.array(z.object({ id: z.string().min(1) })).min(1) });
 const successSchema = z.object({ success: z.boolean() });
+const inspectTokenSchema = z.object({
+  data: z.object({
+    is_valid: z.boolean(),
+    expires_at: z.number().optional(),
+    scopes: z.array(z.string()).optional(),
+  }),
+});
 const debugTokenSchema = z.object({
   data: z.object({
     granular_scopes: z
@@ -168,6 +175,21 @@ export function createGraphClient(config: Config, options: Options = {}) {
         (s) => s.scope === "whatsapp_business_management",
       );
       return scope?.target_ids?.[0] ?? null;
+    },
+
+    /** Escopos e validade do token. `expiresAt` null = nunca expira (a Meta manda expires_at 0). */
+    async inspectToken(
+      token: string,
+    ): Promise<{ isValid: boolean; scopes: string[]; expiresAt: number | null }> {
+      const { appId, appSecret } = requireApp();
+      const data = await call(inspectTokenSchema, "/debug_token", {
+        query: { input_token: token, access_token: `${appId}|${appSecret}` },
+      });
+      return {
+        isValid: data.data.is_valid,
+        scopes: data.data.scopes ?? [],
+        expiresAt: data.data.expires_at ? data.data.expires_at : null,
+      };
     },
 
     async listPhoneNumbers(wabaId: string, token: string): Promise<PhoneNumberInfo[]> {
