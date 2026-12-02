@@ -14,13 +14,16 @@ import { Route as EneagramaRouteImport } from './routes/eneagrama'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
+import { Route as ApiInngestRouteImport } from './routes/api/inngest'
 import { Route as ApiChatRouteImport } from './routes/api/chat'
 import { Route as AdminTheSelfAiRouteImport } from './routes/admin/the-self-ai'
 import { Route as AdminIntegracoesRouteImport } from './routes/admin/integracoes'
 import { Route as AdminChatRouteImport } from './routes/admin/chat'
 import { Route as AdminModuloRouteImport } from './routes/admin/$modulo'
 import { Route as AdminProfissionaisIndexRouteImport } from './routes/admin/profissionais/index'
+import { Route as AdminLeadsIndexRouteImport } from './routes/admin/leads/index'
 import { Route as AdminClientesIndexRouteImport } from './routes/admin/clientes/index'
+import { Route as ApiWhatsappWebhookRouteImport } from './routes/api/whatsapp/webhook'
 import { Route as AdminConfiguracoesUsuariosRouteImport } from './routes/admin/configuracoes/usuarios'
 import { Route as AdminClientesIdRouteImport } from './routes/admin/clientes/$id'
 
@@ -48,6 +51,11 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => AdminRoute,
+} as any)
+const ApiInngestRoute = ApiInngestRouteImport.update({
+  id: '/api/inngest',
+  path: '/api/inngest',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ApiChatRoute = ApiChatRouteImport.update({
   id: '/api/chat',
@@ -79,10 +87,20 @@ const AdminProfissionaisIndexRoute = AdminProfissionaisIndexRouteImport.update({
   path: '/profissionais/',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminLeadsIndexRoute = AdminLeadsIndexRouteImport.update({
+  id: '/leads/',
+  path: '/leads/',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminClientesIndexRoute = AdminClientesIndexRouteImport.update({
   id: '/clientes/',
   path: '/clientes/',
   getParentRoute: () => AdminRoute,
+} as any)
+const ApiWhatsappWebhookRoute = ApiWhatsappWebhookRouteImport.update({
+  id: '/api/whatsapp/webhook',
+  path: '/api/whatsapp/webhook',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AdminConfiguracoesUsuariosRoute =
   AdminConfiguracoesUsuariosRouteImport.update({
@@ -106,10 +124,13 @@ export interface FileRoutesByFullPath {
   '/admin/integracoes': typeof AdminIntegracoesRoute
   '/admin/the-self-ai': typeof AdminTheSelfAiRoute
   '/api/chat': typeof ApiChatRoute
+  '/api/inngest': typeof ApiInngestRoute
   '/admin/': typeof AdminIndexRoute
   '/admin/clientes/$id': typeof AdminClientesIdRoute
   '/admin/configuracoes/usuarios': typeof AdminConfiguracoesUsuariosRoute
+  '/api/whatsapp/webhook': typeof ApiWhatsappWebhookRoute
   '/admin/clientes/': typeof AdminClientesIndexRoute
+  '/admin/leads/': typeof AdminLeadsIndexRoute
   '/admin/profissionais/': typeof AdminProfissionaisIndexRoute
 }
 export interface FileRoutesByTo {
@@ -121,10 +142,13 @@ export interface FileRoutesByTo {
   '/admin/integracoes': typeof AdminIntegracoesRoute
   '/admin/the-self-ai': typeof AdminTheSelfAiRoute
   '/api/chat': typeof ApiChatRoute
+  '/api/inngest': typeof ApiInngestRoute
   '/admin': typeof AdminIndexRoute
   '/admin/clientes/$id': typeof AdminClientesIdRoute
   '/admin/configuracoes/usuarios': typeof AdminConfiguracoesUsuariosRoute
+  '/api/whatsapp/webhook': typeof ApiWhatsappWebhookRoute
   '/admin/clientes': typeof AdminClientesIndexRoute
+  '/admin/leads': typeof AdminLeadsIndexRoute
   '/admin/profissionais': typeof AdminProfissionaisIndexRoute
 }
 export interface FileRoutesById {
@@ -138,10 +162,13 @@ export interface FileRoutesById {
   '/admin/integracoes': typeof AdminIntegracoesRoute
   '/admin/the-self-ai': typeof AdminTheSelfAiRoute
   '/api/chat': typeof ApiChatRoute
+  '/api/inngest': typeof ApiInngestRoute
   '/admin/': typeof AdminIndexRoute
   '/admin/clientes/$id': typeof AdminClientesIdRoute
   '/admin/configuracoes/usuarios': typeof AdminConfiguracoesUsuariosRoute
+  '/api/whatsapp/webhook': typeof ApiWhatsappWebhookRoute
   '/admin/clientes/': typeof AdminClientesIndexRoute
+  '/admin/leads/': typeof AdminLeadsIndexRoute
   '/admin/profissionais/': typeof AdminProfissionaisIndexRoute
 }
 export interface FileRouteTypes {
@@ -156,10 +183,13 @@ export interface FileRouteTypes {
     | '/admin/integracoes'
     | '/admin/the-self-ai'
     | '/api/chat'
+    | '/api/inngest'
     | '/admin/'
     | '/admin/clientes/$id'
     | '/admin/configuracoes/usuarios'
+    | '/api/whatsapp/webhook'
     | '/admin/clientes/'
+    | '/admin/leads/'
     | '/admin/profissionais/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -171,10 +201,13 @@ export interface FileRouteTypes {
     | '/admin/integracoes'
     | '/admin/the-self-ai'
     | '/api/chat'
+    | '/api/inngest'
     | '/admin'
     | '/admin/clientes/$id'
     | '/admin/configuracoes/usuarios'
+    | '/api/whatsapp/webhook'
     | '/admin/clientes'
+    | '/admin/leads'
     | '/admin/profissionais'
   id:
     | '__root__'
@@ -187,10 +220,13 @@ export interface FileRouteTypes {
     | '/admin/integracoes'
     | '/admin/the-self-ai'
     | '/api/chat'
+    | '/api/inngest'
     | '/admin/'
     | '/admin/clientes/$id'
     | '/admin/configuracoes/usuarios'
+    | '/api/whatsapp/webhook'
     | '/admin/clientes/'
+    | '/admin/leads/'
     | '/admin/profissionais/'
   fileRoutesById: FileRoutesById
 }
@@ -200,6 +236,8 @@ export interface RootRouteChildren {
   EneagramaRoute: typeof EneagramaRoute
   EntrarRoute: typeof EntrarRoute
   ApiChatRoute: typeof ApiChatRoute
+  ApiInngestRoute: typeof ApiInngestRoute
+  ApiWhatsappWebhookRoute: typeof ApiWhatsappWebhookRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -238,6 +276,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/'
       preLoaderRoute: typeof AdminIndexRouteImport
       parentRoute: typeof AdminRoute
+    }
+    '/api/inngest': {
+      id: '/api/inngest'
+      path: '/api/inngest'
+      fullPath: '/api/inngest'
+      preLoaderRoute: typeof ApiInngestRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/chat': {
       id: '/api/chat'
@@ -281,12 +326,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminProfissionaisIndexRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/leads/': {
+      id: '/admin/leads/'
+      path: '/leads'
+      fullPath: '/admin/leads/'
+      preLoaderRoute: typeof AdminLeadsIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/clientes/': {
       id: '/admin/clientes/'
       path: '/clientes'
       fullPath: '/admin/clientes/'
       preLoaderRoute: typeof AdminClientesIndexRouteImport
       parentRoute: typeof AdminRoute
+    }
+    '/api/whatsapp/webhook': {
+      id: '/api/whatsapp/webhook'
+      path: '/api/whatsapp/webhook'
+      fullPath: '/api/whatsapp/webhook'
+      preLoaderRoute: typeof ApiWhatsappWebhookRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/admin/configuracoes/usuarios': {
       id: '/admin/configuracoes/usuarios'
@@ -314,6 +373,7 @@ interface AdminRouteChildren {
   AdminClientesIdRoute: typeof AdminClientesIdRoute
   AdminConfiguracoesUsuariosRoute: typeof AdminConfiguracoesUsuariosRoute
   AdminClientesIndexRoute: typeof AdminClientesIndexRoute
+  AdminLeadsIndexRoute: typeof AdminLeadsIndexRoute
   AdminProfissionaisIndexRoute: typeof AdminProfissionaisIndexRoute
 }
 
@@ -326,6 +386,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminClientesIdRoute: AdminClientesIdRoute,
   AdminConfiguracoesUsuariosRoute: AdminConfiguracoesUsuariosRoute,
   AdminClientesIndexRoute: AdminClientesIndexRoute,
+  AdminLeadsIndexRoute: AdminLeadsIndexRoute,
   AdminProfissionaisIndexRoute: AdminProfissionaisIndexRoute,
 }
 
@@ -337,6 +398,8 @@ const rootRouteChildren: RootRouteChildren = {
   EneagramaRoute: EneagramaRoute,
   EntrarRoute: EntrarRoute,
   ApiChatRoute: ApiChatRoute,
+  ApiInngestRoute: ApiInngestRoute,
+  ApiWhatsappWebhookRoute: ApiWhatsappWebhookRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
