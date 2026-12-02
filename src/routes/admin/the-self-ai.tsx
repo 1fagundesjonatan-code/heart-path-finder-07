@@ -2,17 +2,23 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { NoPermission } from "@/features/admin-shell/components/no-permission";
 import { PageHeader } from "@/features/admin-shell/components/page-header";
 import { canAccessModule, getModule } from "@/features/admin-shell/modules";
+import { IdentityTab } from "@/features/agent/components/training/identity-tab";
+import { KnowledgeTab } from "@/features/agent/components/training/knowledge-tab";
 import { PersonaTab } from "@/features/agent/components/training/persona-tab";
+import { WhatsappTab } from "@/features/agent/components/whatsapp/whatsapp-tab";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { hasAnyRole } from "@/shared/roles";
 
 const TABS = [
   { id: "persona", label: "Persona" },
+  { id: "identidade", label: "Identidade" },
   { id: "base", label: "Base de conhecimento" },
+  { id: "whatsapp", label: "WhatsApp" },
   { id: "tipos", label: "Tipos" },
   { id: "exemplos", label: "Exemplos" },
   { id: "uso", label: "Uso" },
 ] as const;
+const LIVE_TABS: ReadonlySet<string> = new Set(["persona", "identidade", "base", "whatsapp"]);
 type TabId = (typeof TABS)[number]["id"];
 
 function parseTab(value: unknown): TabId {
@@ -57,7 +63,16 @@ function TrainingPage() {
           <TabsContent value="persona">
             <PersonaTab canPublish={hasAnyRole(roles, ["admin"])} />
           </TabsContent>
-          {TABS.filter((item) => item.id !== "persona").map((item) => (
+          <TabsContent value="identidade">
+            <IdentityTab />
+          </TabsContent>
+          <TabsContent value="base">
+            <KnowledgeTab />
+          </TabsContent>
+          <TabsContent value="whatsapp">
+            <WhatsappTab isAdmin={hasAnyRole(roles, ["admin"])} />
+          </TabsContent>
+          {TABS.filter((item) => !LIVE_TABS.has(item.id)).map((item) => (
             <TabsContent key={item.id} value={item.id}>
               <p className="rounded-md border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
                 {item.label}: em breve.

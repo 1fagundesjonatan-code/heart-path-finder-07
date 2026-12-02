@@ -1,0 +1,375 @@
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { CRISIS_RESPONSE } from "../domain/crisis";
+import {
+  AI_NOTICE,
+  OPT_IN_CONFIRMATION,
+  OPT_OUT_CONFIRMATION,
+  UNSUPPORTED_MEDIA_NOTICE,
+} from "../domain/whatsapp/notices";
+import { handleWebhookEvents } from "./handle-webhook.server";
+import { GraphApiError } from "./graph-client.server";
+import { processInboundMessage, type ReplyDeps } from "./reply.server";
+import type { ConnectionRecord } from "./store";
+import { createInMemoryStore } from "./testing/in-memory-store";
+
+const NOW = new Date("2026-12-02T15:00:00Z");
+const PHONE = "5511999990000";
+
+const baseConnection: ConnectionRecord = {
+  id: 1,
+  status: "connected",
+  wabaId: "W1",
+  phoneNumberId: "PN1",
+  tokenCiphertext: "cipher",
+  agentEnabled: true,
+  allowlist: [],
+};
+
+type Scenario = { connection?: Partial<ConnectionRecord>; dailyLimit?: number };
+
+function setup({ connection = {}, dailyLimit = 30 }: Scenario = {}) {
+  const memory = createInMemoryStore({
+    connection: { ...baseConnection, ...connection },
+    now: () => NOW,
+  });
+  const sent: { to?: string; recipient?: string; body: string; token: string }[] = [];
+  const typing: string[] = [];
+  const generate = vi.fn<ReplyDeps["generate"]>(async () => "Resposta do agente");
+  const recordCrisis = vi.fn<ReplyDeps["recordCrisis"]>(async () => undefined);
+  const graph = {
+    sendText: vi.fn<ReplyDeps["graph"]["sendText"]>(async (args) => {
+      sent.push({ to: args.to, recipient: args.recipient, body: args.body, token: args.token });
+      return { wamid: `wamid.out.${sent.length}` };
+    }),
+    markReadWithTyping: vi.fn<ReplyDeps["graph"]["markReadWithTyping"]>(async ({ wamid }) => {
+      typing.push(wamid);
+    }),
+  };
+  const deps: ReplyDeps = {
+    store: memory.store,
+    graph,
+    decryptToken: (cipher) => `plain:${cipher}`,
+    generate,
+    recordCrisis,
+    dailyLimit,
+    now: () => NOW,
+  };
+
+  let counter = 0;
+  /** Recebe pelo caminho real do webhook, para o estado ficar igual ao de produção. */
+  async function receive(
+    text: string | null,
+    options: { kind?: "text" | "audio"; phone?: string | null; bsuid?: string | null } = {},
+  ) {
+    counter += 1;
+    const phone = options.phone === undefined ? PHONE : options.phone;
+    await handleWebhookEvents(
+      [
+        {
+          type: "message",
+          phoneNumberId: "PN1",
+          wamid: `wamid.in.${counter}`,
+          contact: { phone, bsuid: options.bsuid ?? null },
+          contactName: "Ana",
+          kind: options.kind ?? "text",
+          text,
+          sentAt: new Date(NOW.getTime() - 60_000).toISOString(),
+        },
+      ],
+      { store: memory.store, enqueue: async () => undefined, now: () => NOW },
+    );
+    return memory.messages.at(-1)!.id;
+  }
+  const bodies = () => sent.map((s) => s.body);
+
+  return { memory, deps, graph, generate, recordCrisis, sent, typing, receive, bodies };
+}
+
+afterEach(() => vi.restoreAllMocks());
+
+describe("resposta normal", () => {
+  test("primeira mensagem: aviso de IA, lido+digitando, resposta do agente e marcações", async () => {
+    const s = setup();
+    const id = await s.receive("Como funciona o teste?");
+    const outcome = await processInboundMessage(id, s.deps);
+
+    expect(outcome).toEqual({ kind: "replied" });
+    expect(s.bodies()).toEqual([AI_NOTICE, "Resposta do agente"]);
+    expect(s.sent.every((m) => m.token === "plain:cipher" && m.to === PHONE)).toBe(true);
+    expect(s.typing).toEqual(["wamid.in.1"]);
+    expect(s.memory.messages.find((m) => m.id === id)?.status).toBe("read");
+    expect(s.memory.contacts[0]?.noticeSentAt).not.toBeNull();
+    expect(s.memory.agentMessages().map((m) => m.status)).toEqual(["sent", "sent"]);
+  });
+
+  test("segunda mensagem não repete o aviso e o histórico vai ao modelo em ordem", async () => {
+    const s = setup();
+    await processInboundMessage(await s.receive("oi"), s.deps);
+    s.sent.length = 0;
+    const second = await s.receive("e o preço?");
+    await processInboundMessage(second, s.deps);
+
+    expect(s.bodies()).toEqual(["Resposta do agente"]);
+    const turns = s.generate.mock.calls.at(-1)![0].turns;
+    expect(turns.map((t) => t.role)).toEqual(["user", "assistant", "assistant", "user"]);
+    expect(turns.at(-1)).toEqual({ role: "user", content: "e o preço?" });
+  });
+
+  test("converte markdown e divide respostas longas", async () => {
+    const s = setup();
+    s.generate.mockResolvedValue(`## Título\n\n**negrito** ${"palavra ".repeat(700)}`);
+    await s.receive("oi");
+    await processInboundMessage(1, s.deps);
+    const reply = s.bodies().slice(1);
+    expect(reply.length).toBeGreaterThan(1);
+    expect(reply[0]).toContain("*Título*");
+    expect(reply.every((part) => part.length <= 4096)).toBe(true);
+  });
+
+  test("contato sem telefone recebe por BSUID (recipient)", async () => {
+    const s = setup();
+    await processInboundMessage(await s.receive("oi", { phone: null, bsuid: "BR.123" }), s.deps);
+    expect(s.sent[0]).toMatchObject({ recipient: "BR.123", to: undefined });
+  });
+});
+
+describe("gate: quando NÃO responde", () => {
+  test.each([
+    ["agente desligado", { connection: { agentEnabled: false } }, "agent_disabled"],
+    [
+      "conexão precisa reconectar",
+      { connection: { status: "needs_reconnect" } },
+      "connection_not_connected",
+    ],
+    ["fora da allowlist", { connection: { allowlist: ["5511888880000"] } }, "not_in_allowlist"],
+    ["limite diário", { dailyLimit: 0 }, "daily_limit"],
+  ] satisfies [string, Scenario, string][])("%s", async (_name, scenario, reason) => {
+    const s = setup(scenario);
+    const id = await s.receive("oi");
+    const outcome = await processInboundMessage(id, s.deps);
+    expect(outcome).toEqual({ kind: "skipped", reason });
+    expect(s.sent).toHaveLength(0);
+    expect(s.generate).not.toHaveBeenCalled();
+    expect(s.memory.messages.find((m) => m.id === id)).toMatchObject({
+      status: "skipped",
+      errorCode: reason,
+    });
+  });
+
+  test("na allowlist responde", async () => {
+    const s = setup({ connection: { allowlist: [PHONE] } });
+    expect(await processInboundMessage(await s.receive("oi"), s.deps)).toEqual({ kind: "replied" });
+  });
+
+  test("janela de 24 h fechada", async () => {
+    const s = setup();
+    const id = await s.receive("oi");
+    [...s.memory.conversations.values()][0]!.lastInboundAt = new Date(
+      NOW.getTime() - 25 * 3600_000,
+    ).toISOString();
+    expect(await processInboundMessage(id, s.deps)).toEqual({
+      kind: "skipped",
+      reason: "outside_window",
+    });
+  });
+
+  test("eco do app pausa o agente e a mensagem seguinte não é respondida", async () => {
+    const s = setup();
+    await handleWebhookEvents(
+      [
+        {
+          type: "message",
+          phoneNumberId: "PN1",
+          wamid: "wamid.in.0",
+          contact: { phone: PHONE, bsuid: null },
+          contactName: null,
+          kind: "text",
+          text: "oi",
+          sentAt: NOW.toISOString(),
+        },
+        {
+          type: "echo",
+          phoneNumberId: "PN1",
+          wamid: "wamid.echo",
+          to: { phone: PHONE, bsuid: null },
+          text: "Oi, aqui é a equipe",
+          sentAt: NOW.toISOString(),
+        },
+      ],
+      { store: s.memory.store, enqueue: async () => undefined, now: () => NOW },
+    );
+    const outcome = await processInboundMessage(1, s.deps);
+    expect(outcome).toEqual({ kind: "skipped", reason: "paused" });
+    expect(s.sent).toHaveLength(0);
+  });
+
+  test("pausa vencida volta a responder", async () => {
+    const s = setup();
+    const id = await s.receive("oi");
+    [...s.memory.conversations.values()][0]!.pausedUntil = new Date(
+      NOW.getTime() - 1,
+    ).toISOString();
+    expect(await processInboundMessage(id, s.deps)).toEqual({ kind: "replied" });
+  });
+});
+
+describe("opt-out e opt-in", () => {
+  test("SAIR confirma, marca opt-out e não chama o modelo", async () => {
+    const s = setup();
+    const outcome = await processInboundMessage(await s.receive("Sair"), s.deps);
+    expect(outcome).toEqual({ kind: "replied" });
+    expect(s.bodies()).toEqual([OPT_OUT_CONFIRMATION]);
+    expect(s.memory.contacts[0]?.optedOut).toBe(true);
+    expect(s.generate).not.toHaveBeenCalled();
+  });
+
+  test("depois do opt-out, mensagens comuns ficam em silêncio", async () => {
+    const s = setup();
+    await processInboundMessage(await s.receive("sair"), s.deps);
+    s.sent.length = 0;
+    const outcome = await processInboundMessage(await s.receive("oi?"), s.deps);
+    expect(outcome).toEqual({ kind: "skipped", reason: "opted_out" });
+    expect(s.sent).toHaveLength(0);
+  });
+
+  test("VOLTAR reativa e confirma", async () => {
+    const s = setup();
+    await processInboundMessage(await s.receive("sair"), s.deps);
+    s.sent.length = 0;
+    await processInboundMessage(await s.receive("voltar"), s.deps);
+    expect(s.bodies()).toEqual([OPT_IN_CONFIRMATION]);
+    expect(s.memory.contacts[0]?.optedOut).toBe(false);
+  });
+
+  test("frase que só contém a palavra não aciona opt-out", async () => {
+    const s = setup();
+    await processInboundMessage(await s.receive("não quero sair de casa"), s.deps);
+    expect(s.memory.contacts[0]?.optedOut).toBe(false);
+    expect(s.generate).toHaveBeenCalled();
+  });
+});
+
+describe("crise", () => {
+  test("responde a mensagem fixa sem chamar o modelo e registra o uso", async () => {
+    const s = setup();
+    const id = await s.receive("não aguento mais viver");
+    await processInboundMessage(id, s.deps);
+    expect(s.generate).not.toHaveBeenCalled();
+    expect(s.bodies().at(-1)).toBe(CRISIS_RESPONSE);
+    expect(s.recordCrisis).toHaveBeenCalledOnce();
+  });
+
+  test("responde mesmo com o limite diário estourado, mas respeita agente desligado", async () => {
+    const limited = setup({ dailyLimit: 0 });
+    await processInboundMessage(await limited.receive("quero me matar"), limited.deps);
+    expect(limited.bodies().at(-1)).toBe(CRISIS_RESPONSE);
+
+    const off = setup({ connection: { agentEnabled: false } });
+    await processInboundMessage(await off.receive("quero me matar"), off.deps);
+    expect(off.sent).toHaveLength(0);
+  });
+});
+
+describe("mídia", () => {
+  test("áudio recebe o aviso de só texto, uma vez por dia", async () => {
+    const s = setup();
+    await processInboundMessage(await s.receive(null, { kind: "audio" }), s.deps);
+    expect(s.bodies()).toEqual([UNSUPPORTED_MEDIA_NOTICE]);
+
+    const again = await processInboundMessage(await s.receive(null, { kind: "audio" }), s.deps);
+    expect(again).toEqual({ kind: "skipped", reason: "unsupported_media" });
+    expect(s.bodies()).toEqual([UNSUPPORTED_MEDIA_NOTICE]);
+    expect(s.generate).not.toHaveBeenCalled();
+  });
+});
+
+describe("idempotência e falhas de envio", () => {
+  test("reprocessar a mesma mensagem não responde de novo", async () => {
+    const s = setup();
+    const id = await s.receive("oi");
+    await processInboundMessage(id, s.deps);
+    const sentBefore = s.sent.length;
+    expect(await processInboundMessage(id, s.deps)).toEqual({
+      kind: "ignored",
+      reason: "already_handled",
+    });
+    expect(s.sent).toHaveLength(sentBefore);
+  });
+
+  test("mensagem inexistente é ignorada", async () => {
+    const s = setup();
+    expect(await processInboundMessage(999, s.deps)).toEqual({
+      kind: "ignored",
+      reason: "not_found",
+    });
+  });
+
+  test("saída 'pending' órfã de tentativa interrompida NÃO é reenviada (R-W10)", async () => {
+    const s = setup();
+    const id = await s.receive("oi");
+    const conversationId = s.memory.messages[0]!.conversationId;
+    await s.memory.store.insertPendingOutbound(conversationId, ["resposta que talvez já saiu"]);
+
+    const outcome = await processInboundMessage(id, s.deps);
+    expect(outcome).toEqual({ kind: "skipped", reason: "interrupted" });
+    expect(s.sent).toHaveLength(0);
+    expect(s.generate).not.toHaveBeenCalled();
+    expect(s.memory.agentMessages()[0]).toMatchObject({
+      status: "failed",
+      errorCode: "interrupted",
+    });
+  });
+
+  test("falha transitória na primeira parte relança (Inngest tenta de novo) e marca a linha como failed", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const s = setup();
+    s.graph.sendText.mockRejectedValueOnce(new GraphApiError("indisponível", { status: 503 }));
+    const id = await s.receive("oi");
+
+    await expect(processInboundMessage(id, s.deps)).rejects.toBeInstanceOf(GraphApiError);
+    expect(s.memory.messages.find((m) => m.id === id)?.status).toBe("received");
+    expect(s.memory.agentMessages().every((m) => m.status === "failed")).toBe(true);
+
+    // retry: não há pending órfão e a resposta sai
+    expect(await processInboundMessage(id, s.deps)).toEqual({ kind: "replied" });
+  });
+
+  test("erro definitivo da Meta (janela, BSUID) marca failed com o código e não relança", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const s = setup();
+    s.graph.sendText.mockRejectedValue(new GraphApiError("janela", { status: 400, code: 131047 }));
+    const id = await s.receive("oi");
+
+    expect(await processInboundMessage(id, s.deps)).toEqual({ kind: "replied" });
+    expect(
+      s.memory.agentMessages().every((m) => m.status === "failed" && m.errorCode === "131047"),
+    ).toBe(true);
+  });
+
+  test("falha do modelo relança para retry e nada é enviado além do aviso", async () => {
+    const s = setup();
+    s.generate.mockRejectedValue(new Error("provedor fora"));
+    const id = await s.receive("oi");
+    await expect(processInboundMessage(id, s.deps)).rejects.toThrow("provedor fora");
+    expect(s.bodies()).toEqual([AI_NOTICE]);
+    expect(s.memory.messages.find((m) => m.id === id)?.status).toBe("received");
+  });
+
+  test("sem versão ativa do agente a mensagem é marcada como skipped", async () => {
+    const s = setup();
+    s.generate.mockResolvedValue(null);
+    expect(await processInboundMessage(await s.receive("oi"), s.deps)).toEqual({
+      kind: "skipped",
+      reason: "no_active_version",
+    });
+  });
+
+  test("falha do indicador de digitação não impede a resposta", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const s = setup();
+    s.graph.markReadWithTyping.mockRejectedValue(
+      new GraphApiError("x", { status: 400, code: 100 }),
+    );
+    expect(await processInboundMessage(await s.receive("oi"), s.deps)).toEqual({ kind: "replied" });
+  });
+});
