@@ -293,6 +293,33 @@ export const footer = {
   instagram: { handle: "@theself.map", href: "https://www.instagram.com/theself.map/" },
 };
 
+export const waitlistForm = {
+  title: "Entre na lista de espera",
+  description:
+    "Deixe seus dados e receba o aviso primeiro quando a abertura chegar. Leva menos de um minuto.",
+  fields: {
+    fullName: { label: "Nome", placeholder: "Seu nome" },
+    email: { label: "E-mail", placeholder: "voce@email.com" },
+    phone: { label: "Telefone com DDD", placeholder: "(11) 91234-5678" },
+  },
+  privacy: {
+    before: "Li e aceito a ",
+    link: "política de privacidade",
+    after: ".",
+  },
+  marketing: "Quero receber novidades e contato por WhatsApp (opcional).",
+  submit: "Entrar na lista",
+  submitting: "Enviando...",
+  close: "Fechar",
+  genericError: "Não foi possível entrar na lista agora. Tente de novo em instantes.",
+  success: {
+    title: "Você está na lista",
+    body: "Recebemos seus dados. Avisaremos você assim que a abertura chegar.",
+    group: "Entrar no grupo do WhatsApp",
+    done: "Fechar",
+  },
+};
+
 export const landingContent = {
   nav,
   cta,
@@ -305,4 +332,5 @@ export const landingContent = {
   faq,
   finalCta,
   footer,
+  waitlistForm,
 };
