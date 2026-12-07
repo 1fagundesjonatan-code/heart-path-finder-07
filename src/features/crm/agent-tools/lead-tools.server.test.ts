@@ -130,6 +130,25 @@ describe("findAvailableProfessionals", () => {
     expect(s.callsOf("crm_professional_candidates")).toHaveLength(0);
   });
 
+  test("vazio em qualifying marca atenção (sem notificador e sem ranking)", async () => {
+    for (const notifier of [null, { notifyNewLead: vi.fn() }]) {
+      const s = setup({ notifier, candidates: [] });
+      await s.run("findAvailableProfessionals", { specialty: "anxiety" });
+      expect(s.callsOf("crm_set_attention").map(([, args]) => args)).toEqual([
+        { p_lead_id: LEAD_ID, p_reason: "no_professional_available" },
+      ]);
+    }
+  });
+
+  test("vazio fora de qualifying e com resultado não marcam atenção", async () => {
+    const early = setup({ stage: "onboarding", notifier: null });
+    await early.run("findAvailableProfessionals", { specialty: "anxiety" });
+    const found = setup({ notifier: { notifyNewLead: vi.fn() } });
+    await found.run("findAvailableProfessionals", { specialty: "anxiety" });
+    expect(early.callsOf("crm_set_attention")).toHaveLength(0);
+    expect(found.callsOf("crm_set_attention")).toHaveLength(0);
+  });
+
   test("sem candidatos devolve vazio", async () => {
     const s = setup({ notifier: { notifyNewLead: vi.fn() }, candidates: [] });
     expect(await s.run("findAvailableProfessionals", { specialty: "anxiety" })).toEqual({

@@ -335,6 +335,16 @@ describe("etapa do lead", () => {
     expect(s.generate).not.toHaveBeenCalled();
   });
 
+  test("falha ao marcar atenção de crise não impede a resposta de crise", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const s = setup();
+    const id = await s.receive("quero me matar");
+    setStage(s, "in_care");
+    s.memory.store.setLeadAttention = () => Promise.reject(new Error("db fora"));
+    expect(await processInboundMessage(id, s.deps)).toEqual({ kind: "replied" });
+    expect(s.bodies().at(-1)).toBe(CRISIS_RESPONSE);
+  });
+
   test("crise com lead qualifying não marca atenção", async () => {
     const s = setup();
     await processInboundMessage(await s.receive("quero me matar"), s.deps);

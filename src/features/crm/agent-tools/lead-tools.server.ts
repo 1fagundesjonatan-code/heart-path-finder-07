@@ -160,8 +160,9 @@ export function createLeadToolsFactory({ admin, notifier }: LeadToolsDeps): Lead
           "Busca profissionais disponíveis para a especialidade. Devolve lista vazia quando ninguém pode atender agora.",
         inputSchema: z.object({ specialty: specialtySchema }),
         execute: async ({ specialty }) => {
-          if (!notifier) return { professionals: [] };
-          const ranked = await candidatesFor(specialty);
+          const ranked = notifier ? await candidatesFor(specialty) : [];
+          // sem ninguém para encaminhar o card ganha destaque (RPC idempotente)
+          if (ranked.length === 0 && stage === "qualifying") await flagNoProfessional();
           return {
             professionals: ranked.map((c) => ({
               id: c.userId,

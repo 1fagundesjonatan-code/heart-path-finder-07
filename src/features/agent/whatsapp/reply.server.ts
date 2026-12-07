@@ -205,11 +205,19 @@ export async function processInboundMessage(
   }
 
   if (isCrisis) {
-    if (ctx.lead.stage === "handed_off" || ctx.lead.stage === "in_care") {
-      await store.setLeadAttention(ctx.lead.id, "crisis");
-    }
     await deps.recordCrisis(ctx.conversation.id);
-    return replyAndFinish(run, splitForWhatsApp(CRISIS_RESPONSE));
+    const outcome = await replyAndFinish(run, splitForWhatsApp(CRISIS_RESPONSE));
+    // depois do envio: o alerta no card nunca pode bloquear a resposta de crise
+    if (ctx.lead.stage === "handed_off" || ctx.lead.stage === "in_care") {
+      try {
+        await store.setLeadAttention(ctx.lead.id, "crisis");
+      } catch (error) {
+        console.error("whatsapp reply: alerta de crise no lead falhou", {
+          name: error instanceof Error ? error.name : "unknown",
+        });
+      }
+    }
+    return outcome;
   }
 
   await setReplyingIndicator(run, true);
