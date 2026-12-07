@@ -37,7 +37,7 @@ const EMPTY: InviteProfessionalInput = {
   registryCouncil: "CRP",
   registryNumber: "",
   registryState: "" as InviteProfessionalInput["registryState"],
-  specialties: [],
+  specialtyIds: [],
   bio: "",
 };
 

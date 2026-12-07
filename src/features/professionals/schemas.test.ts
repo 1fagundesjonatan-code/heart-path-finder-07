@@ -1,9 +1,12 @@
 import { describe, expect, test } from "vitest";
 import {
   inviteProfessionalSchema,
+  saveSpecialtySchema,
   setVerificationSchema,
   updateProfessionalSchema,
 } from "./schemas";
+
+const specialtyId = "0b9f1c52-3d1e-4e0a-9d3b-2f6f4a1c8e11";
 
 const valid = {
   email: "  Ana@Example.COM ",
@@ -11,7 +14,7 @@ const valid = {
   registryCouncil: "CRP",
   registryNumber: "06/12345",
   registryState: "SP",
-  specialties: ["Terapia cognitiva"],
+  specialtyIds: [specialtyId],
   bio: "",
 };
 
@@ -32,7 +35,8 @@ describe("inviteProfessionalSchema", () => {
     ["número longo demais", { registryNumber: "1".repeat(21) }],
     ["UF inexistente", { registryState: "XX" }],
     ["UF minúscula", { registryState: "sp" }],
-    ["mais de 10 especialidades", { specialties: Array.from({ length: 11 }, (_, i) => `e${i}`) }],
+    ["mais de 10 especialidades", { specialtyIds: Array.from({ length: 11 }, () => specialtyId) }],
+    ["especialidade que não é uuid", { specialtyIds: ["terapia"] }],
     ["bio acima de 2000", { bio: "a".repeat(2001) }],
   ])("rejeita %s", (_name, patch) => {
     expect(inviteProfessionalSchema.safeParse({ ...valid, ...patch }).success).toBe(false);
@@ -64,5 +68,21 @@ describe("setVerificationSchema", () => {
     expect(setVerificationSchema.safeParse({ userId, status: "verified", note: "" }).success).toBe(
       true,
     );
+  });
+});
+
+describe("saveSpecialtySchema", () => {
+  test("apara o rótulo", () => {
+    expect(saveSpecialtySchema.parse({ label: "  Terapia de Casal " }).label).toBe(
+      "Terapia de Casal",
+    );
+  });
+
+  test.each([
+    ["rótulo vazio", { label: "  " }],
+    ["rótulo acima de 80", { label: "a".repeat(81) }],
+    ["id que não é uuid", { id: "x", label: "Ok" }],
+  ])("rejeita %s", (_name, input) => {
+    expect(saveSpecialtySchema.safeParse(input).success).toBe(false);
   });
 });

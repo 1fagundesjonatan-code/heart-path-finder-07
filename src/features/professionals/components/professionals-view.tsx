@@ -16,6 +16,7 @@ import { listProfessionalsFn } from "../functions/professionals-fns";
 import { PROFESSIONALS_KEY } from "../query-keys";
 import type { Professional, VerificationStatus } from "../types";
 import { InviteDialog } from "./invite-dialog";
+import { SpecialtiesDialog } from "./specialties-dialog";
 import { ProfessionalSheet } from "./professional-sheet";
 import { InviteBadge, VerificationBadge, VERIFICATION_LABELS } from "./status-badges";
 
@@ -51,7 +52,12 @@ export function ProfessionalsView({ isAdmin }: { isAdmin: boolean }) {
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
-        {isAdmin && <InviteDialog />}
+        {isAdmin && (
+          <div className="flex flex-wrap gap-2">
+            <SpecialtiesDialog />
+            <InviteDialog />
+          </div>
+        )}
       </div>
 
       {isPending ? (
@@ -95,6 +101,10 @@ export function ProfessionalsView({ isAdmin }: { isAdmin: boolean }) {
   );
 }
 
+function specialtyLabels(p: Professional): string {
+  return p.specialties.map((s) => s.label).join(", ");
+}
+
 function registryLabel(p: Professional): string {
   return `${p.registryCouncil === "OTHER" ? "Registro" : p.registryCouncil} ${p.registryNumber}/${p.registryState}`;
 }
@@ -119,7 +129,7 @@ function ProfessionalsList({
               <span className="block font-medium">{p.fullName}</span>
               <span className="block text-sm text-muted-foreground">{registryLabel(p)}</span>
               {p.specialties.length > 0 && (
-                <span className="block text-sm">{p.specialties.join(", ")}</span>
+                <span className="block text-sm">{specialtyLabels(p)}</span>
               )}
               <span className="flex flex-wrap items-center gap-3">
                 <VerificationBadge status={p.verificationStatus} />
@@ -155,7 +165,7 @@ function ProfessionalsList({
                 </TableCell>
                 <TableCell>{registryLabel(p)}</TableCell>
                 <TableCell className="max-w-64 text-sm">
-                  {p.specialties.length > 0 ? p.specialties.join(", ") : "Sem especialidades"}
+                  {p.specialties.length > 0 ? specialtyLabels(p) : "Sem especialidades"}
                 </TableCell>
                 <TableCell>
                   <VerificationBadge status={p.verificationStatus} />

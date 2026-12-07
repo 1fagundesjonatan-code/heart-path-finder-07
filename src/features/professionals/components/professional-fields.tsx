@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { BR_STATES, MAX_SPECIALTIES, REGISTRY_COUNCILS, type ProfessionalFields } from "../schemas";
-import { TagsInput } from "./tags-input";
+import { SpecialtyPicker } from "./specialty-picker";
 
 export const COUNCIL_LABELS: Record<(typeof REGISTRY_COUNCILS)[number], string> = {
   CRP: "CRP (Psicologia)",
@@ -101,12 +101,12 @@ export function ProfessionalFormFields({ disabled }: { disabled?: boolean }) {
       </div>
       <FormField
         control={control}
-        name="specialties"
+        name="specialtyIds"
         render={({ field }) => (
           <FormItem>
             <FormLabel>Especialidades (até {MAX_SPECIALTIES})</FormLabel>
             <FormControl>
-              <TagsInput value={field.value} onChange={field.onChange} max={MAX_SPECIALTIES} />
+              <SpecialtyPicker value={field.value} onChange={field.onChange} disabled={disabled} />
             </FormControl>
             <FormMessage />
           </FormItem>
