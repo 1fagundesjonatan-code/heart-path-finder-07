@@ -37,6 +37,18 @@ describe("getSkipReason", () => {
     expect(getSkipReason({ ...ok, allowlist: ["+55 (11) 99999-0000"] })).toBeNull();
   });
 
+  test("celular BR casa com ou sem o nono dígito (o WhatsApp às vezes entrega sem o 9)", () => {
+    expect(
+      getSkipReason({ ...ok, allowlist: ["+55 47 99999-0000"], contactPhone: "554799990000" }),
+    ).toBeNull();
+    expect(
+      getSkipReason({ ...ok, allowlist: ["554799990000"], contactPhone: "5547999990000" }),
+    ).toBeNull();
+    expect(
+      getSkipReason({ ...ok, allowlist: ["5547999990000"], contactPhone: "554788880000" }),
+    ).toBe("not_in_allowlist");
+  });
+
   test("allowlist não vazia bloqueia contato só com BSUID", () => {
     expect(getSkipReason({ ...ok, allowlist: ["5511999990000"], contactPhone: null })).toBe(
       "not_in_allowlist",

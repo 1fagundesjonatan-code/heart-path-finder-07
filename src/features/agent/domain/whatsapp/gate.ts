@@ -25,14 +25,20 @@ export type ReplyGateInput = {
 
 const digits = (value: string) => value.replace(/\D/g, "");
 
+/** Celular BR (55 + DDD + 9 + 8 dígitos) sem o nono dígito: o WhatsApp entrega o wa_id dos dois jeitos. */
+const comparablePhone = (value: string) => {
+  const d = digits(value);
+  return d.length === 13 && d.startsWith("55") && d[4] === "9" ? d.slice(0, 4) + d.slice(5) : d;
+};
+
 /** Primeiro motivo para o agente não responder, na ordem do plano, ou null se pode responder. */
 export function getSkipReason(input: ReplyGateInput): SkipReason | null {
   if (input.connectionStatus !== "connected") return "connection_not_connected";
   if (!input.agentEnabled) return "agent_disabled";
 
   if (input.allowlist.length > 0) {
-    const phone = input.contactPhone ? digits(input.contactPhone) : "";
-    if (!phone || !input.allowlist.some((entry) => digits(entry) === phone)) {
+    const phone = input.contactPhone ? comparablePhone(input.contactPhone) : "";
+    if (!phone || !input.allowlist.some((entry) => comparablePhone(entry) === phone)) {
       return "not_in_allowlist";
     }
   }
