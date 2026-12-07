@@ -1,3 +1,4 @@
+import type { AttentionReason, LeadStage } from "@/shared/lead-stage";
 import { shouldAdvanceStatus } from "../../domain/whatsapp/events";
 import type {
   ConnectionRecord,
@@ -7,6 +8,13 @@ import type {
   WhatsappStore,
 } from "../store";
 
+export type MemoryLead = {
+  id: string;
+  stage: LeadStage;
+  attention: AttentionReason | null;
+  replying: boolean;
+  reopened: number;
+};
 type Contact = ContactRecord & { connectionId: number };
 type Message = StoredMessage & {
   conversationId: string;
@@ -21,6 +29,8 @@ export function createInMemoryStore(initial: { connection: ConnectionRecord; now
   const contacts: Contact[] = [];
   const conversations = new Map<string, ConversationRecord & { contactId: string }>();
   const messages: Message[] = [];
+  /** Leads por id do contato. */
+  const leads = new Map<string, MemoryLead>();
   let nextMessageId = 1;
   let nextRowId = 1;
 
@@ -51,6 +61,32 @@ export function createInMemoryStore(initial: { connection: ConnectionRecord; now
   });
 
   const store: WhatsappStore = {
+    async ensureLead(contactId) {
+      let lead = leads.get(contactId);
+      if (!lead) {
+        lead = {
+          id: `lead-${nextRowId++}`,
+          stage: "new",
+          attention: null,
+          replying: false,
+          reopened: 0,
+        };
+        leads.set(contactId, lead);
+      } else if (lead.stage === "closed") {
+        lead.stage = "new";
+        lead.attention = null;
+        lead.reopened += 1;
+      }
+      return { id: lead.id, stage: lead.stage };
+    },
+    async setLeadAttention(leadId, reason) {
+      const lead = [...leads.values()].find((l) => l.id === leadId);
+      if (lead) lead.attention = reason;
+    },
+    async setLeadAgentReplying(leadId, replying) {
+      const lead = [...leads.values()].find((l) => l.id === leadId);
+      if (lead) lead.replying = replying;
+    },
     async findConnectionByPhoneNumberId(phoneNumberId) {
       return connection.phoneNumberId === phoneNumberId ? { ...connection } : null;
     },
@@ -136,7 +172,9 @@ export function createInMemoryStore(initial: { connection: ConnectionRecord; now
       const conversation = conversationOf(message.conversationId);
       const contact = contacts.find((c) => c.id === conversation.contactId);
       if (!contact) return null;
+      const lead = leads.get(contact.id) ?? (await store.ensureLead(contact.id));
       return {
+        lead,
         message: view(message),
         conversation: { ...conversation },
         contact: { ...contact },
@@ -218,6 +256,7 @@ export function createInMemoryStore(initial: { connection: ConnectionRecord; now
     connection,
     contacts,
     conversations,
+    leads,
     messages,
     /** Mensagens do agente, em ordem, para asserts. */
     agentMessages: () => messages.filter((m) => m.origin === "agent"),

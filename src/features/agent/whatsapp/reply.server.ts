@@ -1,6 +1,6 @@
 import { dailyWindowStart } from "../domain/chat-input";
 import { CRISIS_RESPONSE, detectCrisisSignals } from "../domain/crisis";
-import { getSkipReason, type SkipReason } from "../domain/whatsapp/gate";
+import { getLeadStageSkipReason, getSkipReason, type SkipReason } from "../domain/whatsapp/gate";
 import {
   AI_NOTICE,
   OPT_IN_CONFIRMATION,
@@ -10,7 +10,7 @@ import {
 import { isOptIn, isOptOut } from "../domain/whatsapp/opt-out";
 import { formatForWhatsApp, splitForWhatsApp } from "../domain/whatsapp/split-message";
 import { GraphApiError, type GraphClient } from "./graph-client.server";
-import type { ReplyContext, StoredMessage, WhatsappStore } from "./store";
+import type { LeadRecord, ReplyContext, StoredMessage, WhatsappStore } from "./store";
 
 const HISTORY_LIMIT = 20;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -22,7 +22,11 @@ export type ReplyDeps = {
   graph: Pick<GraphClient, "sendText" | "markReadWithTyping">;
   decryptToken: (ciphertext: string) => string;
   /** Texto cru do modelo (markdown), ou null se não há versão ativa do agente. */
-  generate: (input: { conversationId: string; turns: ChatTurn[] }) => Promise<string | null>;
+  generate: (input: {
+    conversationId: string;
+    turns: ChatTurn[];
+    lead: LeadRecord;
+  }) => Promise<string | null>;
   recordCrisis: (conversationId: string) => Promise<void>;
   dailyLimit: number;
   now?: () => Date;
@@ -85,6 +89,18 @@ async function sendTexts({ deps, ctx, now, token }: Run, bodies: string[]): Prom
   }
 }
 
+/** O indicador "Mentor respondendo" é cosmético: falhar aqui nunca impede (nem esconde) a resposta. */
+async function setReplyingIndicator({ deps, ctx }: Run, replying: boolean): Promise<void> {
+  try {
+    await deps.store.setLeadAgentReplying(ctx.lead.id, replying);
+  } catch (error) {
+    console.error("whatsapp reply: indicador do agente falhou", {
+      replying,
+      name: error instanceof Error ? error.name : "unknown",
+    });
+  }
+}
+
 async function replyAndFinish(run: Run, bodies: string[]): Promise<ReplyOutcome> {
   await sendTexts(run, bodies);
   await run.deps.store.markInbound(run.ctx.message.id, "read");
@@ -143,6 +159,11 @@ export async function processInboundMessage(
   });
   if (reason) return skip(run, reason);
 
+  // Crise e opt-out/opt-in passam por cima da etapa do lead; o resto respeita o silêncio do agente.
+  const bypassesLeadStage = isCrisis || isOptOut(text) || (ctx.contact.optedOut && isOptIn(text));
+  const leadReason = bypassesLeadStage ? null : getLeadStageSkipReason(ctx.lead.stage);
+  if (leadReason) return skip(run, leadReason);
+
   run.token = deps.decryptToken(ctx.connection.tokenCiphertext);
   const { contact } = ctx;
 
@@ -183,21 +204,28 @@ export async function processInboundMessage(
     console.error("whatsapp reply: indicador de digitação falhou", { code: errorCodeOf(error) });
   }
 
-  let reply: string;
   if (isCrisis) {
-    reply = CRISIS_RESPONSE;
+    if (ctx.lead.stage === "handed_off" || ctx.lead.stage === "in_care") {
+      await store.setLeadAttention(ctx.lead.id, "crisis");
+    }
     await deps.recordCrisis(ctx.conversation.id);
-  } else {
+    return replyAndFinish(run, splitForWhatsApp(CRISIS_RESPONSE));
+  }
+
+  await setReplyingIndicator(run, true);
+  try {
     const history = await store.listRecentMessages(ctx.conversation.id, HISTORY_LIMIT);
     const generated = await deps.generate({
       conversationId: ctx.conversation.id,
       turns: toTurns(history),
+      lead: ctx.lead,
     });
-    if (generated === null) return skip(run, "no_active_version");
-    reply = formatForWhatsApp(generated);
-  }
+    if (generated === null) return await skip(run, "no_active_version");
 
-  const parts = splitForWhatsApp(reply);
-  if (parts.length === 0) throw new Error("O modelo devolveu resposta vazia");
-  return replyAndFinish(run, parts);
+    const parts = splitForWhatsApp(formatForWhatsApp(generated));
+    if (parts.length === 0) throw new Error("O modelo devolveu resposta vazia");
+    return await replyAndFinish(run, parts);
+  } finally {
+    await setReplyingIndicator(run, false);
+  }
 }

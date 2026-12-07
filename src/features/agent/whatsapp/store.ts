@@ -1,3 +1,4 @@
+import type { AttentionReason, LeadStage } from "@/shared/lead-stage";
 import type { MessageStatus } from "../domain/whatsapp/events";
 
 export type ConnectionRecord = {
@@ -45,11 +46,14 @@ export type NewMessage = {
   waTimestamp: string | null;
 };
 
+export type LeadRecord = { id: string; stage: LeadStage };
+
 export type ReplyContext = {
   message: StoredMessage;
   conversation: ConversationRecord;
   contact: ContactRecord;
   connection: ConnectionRecord;
+  lead: LeadRecord;
 };
 
 /**
@@ -96,6 +100,12 @@ export type WhatsappStore = {
     status: MessageStatus,
     errorCode: string | null,
   ): Promise<void>;
+
+  /** Cria o lead do contato; reabre limpo, em `new`, se estava encerrado. Idempotente. */
+  ensureLead(contactId: string): Promise<LeadRecord>;
+  setLeadAttention(leadId: string, reason: AttentionReason | null): Promise<void>;
+  /** Liga/desliga o indicador "Mentor respondendo" do card. Não pode barrar a resposta: quem chama trata a falha. */
+  setLeadAgentReplying(leadId: string, replying: boolean): Promise<void>;
 
   getReplyContext(messageId: number): Promise<ReplyContext | null>;
   markInbound(messageId: number, status: "read" | "skipped", errorCode?: string): Promise<void>;

@@ -1,3 +1,4 @@
+import type { LeadStage } from "@/shared/lead-stage";
 import { isWithinServiceWindow } from "./window";
 
 export type SkipReason =
@@ -7,7 +8,9 @@ export type SkipReason =
   | "paused"
   | "opted_out"
   | "outside_window"
-  | "daily_limit";
+  | "daily_limit"
+  | "lead_with_professional"
+  | "lead_closed";
 
 export type ReplyGateInput = {
   connectionStatus: string;
@@ -46,6 +49,15 @@ export function getSkipReason(input: ReplyGateInput): SkipReason | null {
   if (input.optedOut) return "opted_out";
   if (!isWithinServiceWindow(input.lastInboundAt, input.now)) return "outside_window";
   if (input.repliesToday >= input.dailyLimit) return "daily_limit";
+  return null;
+}
+
+/** Etapas em que o agente se cala: o profissional (ou ninguém) conduz a conversa. */
+export function getLeadStageSkipReason(
+  stage: LeadStage,
+): "lead_with_professional" | "lead_closed" | null {
+  if (stage === "handed_off" || stage === "in_care") return "lead_with_professional";
+  if (stage === "closed") return "lead_closed";
   return null;
 }
 

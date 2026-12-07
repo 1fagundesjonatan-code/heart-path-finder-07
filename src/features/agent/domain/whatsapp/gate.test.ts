@@ -1,5 +1,11 @@
 import { describe, expect, test } from "vitest";
-import { ECHO_PAUSE_MS, getSkipReason, pauseUntilAfterEcho, type ReplyGateInput } from "./gate";
+import {
+  ECHO_PAUSE_MS,
+  getLeadStageSkipReason,
+  getSkipReason,
+  pauseUntilAfterEcho,
+  type ReplyGateInput,
+} from "./gate";
 
 const now = new Date("2026-12-02T12:00:00.000Z");
 const ok: ReplyGateInput = {
@@ -62,6 +68,19 @@ describe("getSkipReason", () => {
   test("segue a ordem do plano quando há vários motivos", () => {
     expect(getSkipReason({ ...ok, agentEnabled: false, optedOut: true })).toBe("agent_disabled");
     expect(getSkipReason({ ...ok, optedOut: true, repliesToday: 9 })).toBe("opted_out");
+  });
+});
+
+describe("getLeadStageSkipReason", () => {
+  test.each([
+    ["handed_off", "lead_with_professional"],
+    ["in_care", "lead_with_professional"],
+    ["closed", "lead_closed"],
+    ["new", null],
+    ["onboarding", null],
+    ["qualifying", null],
+  ] as const)("etapa %s", (stage, reason) => {
+    expect(getLeadStageSkipReason(stage)).toBe(reason);
   });
 });
 

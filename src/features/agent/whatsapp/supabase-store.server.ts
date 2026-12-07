@@ -1,10 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
+import type { AttentionReason } from "@/shared/lead-stage";
 import { shouldAdvanceStatus } from "../domain/whatsapp/events";
 import type {
   ConnectionRecord,
   ContactRecord,
   ConversationRecord,
+  LeadRecord,
   StoredMessage,
   WhatsappStore,
 } from "./store";
@@ -126,7 +128,32 @@ export function createSupabaseStore(admin: Admin): WhatsappStore {
     return data;
   }
 
+  async function ensureLead(contactId: string): Promise<LeadRecord> {
+    const { data, error } = await admin.rpc("crm_ensure_lead", { p_contact_id: contactId });
+    if (error) fail("garantir lead", error);
+    return { id: data.id, stage: data.stage };
+  }
+
   return {
+    ensureLead,
+
+    async setLeadAttention(leadId: string, reason: AttentionReason | null) {
+      // a função aceita null (limpa), mas o tipo gerado não
+      const { error } = await admin.rpc("crm_set_attention", {
+        p_lead_id: leadId,
+        p_reason: reason as string,
+      });
+      if (error) fail("marcar atenção do lead", error);
+    },
+
+    async setLeadAgentReplying(leadId: string, replying: boolean) {
+      const { error } = await admin
+        .from("crm_leads")
+        .update({ agent_replying_since: replying ? new Date().toISOString() : null })
+        .eq("id", leadId);
+      if (error) fail("atualizar indicador do agente", error);
+    },
+
     async findConnectionByPhoneNumberId(phoneNumberId) {
       const { data, error } = await admin
         .from("whatsapp_connections")
@@ -295,7 +322,15 @@ export function createSupabaseStore(admin: Admin): WhatsappStore {
       };
       const conversation = row.whatsapp_conversations;
       const contact = conversation.whatsapp_contacts;
+      const existingLead = await admin
+        .from("crm_leads")
+        .select("id, stage")
+        .eq("whatsapp_contact_id", contact.id)
+        .maybeSingle();
+      if (existingLead.error) fail("buscar lead", existingLead.error);
+      const lead = existingLead.data ?? (await ensureLead(contact.id));
       return {
+        lead: { id: lead.id, stage: lead.stage },
         message: toStoredMessage(row),
         conversation: toConversation(conversation),
         contact: toContact(contact),
