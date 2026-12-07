@@ -127,6 +127,7 @@ export type ConnectionDeps = {
     | "subscribeApp"
     | "unsubscribeApp"
     | "getPhoneNumber"
+    | "inspectToken"
   >;
   encryptionKey: string;
 };
@@ -164,6 +165,17 @@ export async function completeSignup(
     );
   }
 
+  return persistConnection({ admin, graph, encryptionKey }, { wabaId, phone, token }, userId);
+}
+
+type PersistInput = { wabaId: string; phone: PhoneNumberInfo; token: string };
+
+/** Grava a conexão (upsert por phone_number_id) e assina os webhooks; falha na assinatura marca needs_reconnect. */
+async function persistConnection(
+  { admin, graph, encryptionKey }: ConnectionDeps,
+  { wabaId, phone, token }: PersistInput,
+  userId: string,
+): Promise<ConnectionStatus> {
   const fields = {
     status: "connected",
     waba_id: wabaId,
@@ -212,6 +224,83 @@ export async function completeSignup(
   const status = await readConnectionStatus(admin);
   if (!status) throw new Error("Conexão gravada, mas não encontrada.");
   return status;
+}
+
+export type ManualConnectionInput = { wabaId: string; phoneNumberId: string; accessToken: string };
+export type ManualConnectionResult = { connection: ConnectionStatus; warning: string | null };
+
+const REQUIRED_SCOPES = ["whatsapp_business_messaging", "whatsapp_business_management"] as const;
+const INVALID_TOKEN_MESSAGE =
+  "A Meta recusou o token. Gere um novo token permanente com as permissões whatsapp_business_messaging e whatsapp_business_management e confira se o usuário do sistema tem acesso à conta.";
+
+function manualGraphError(scope: string, error: unknown, notFoundMessage: string): ConnectionError {
+  logGraphError(scope, error);
+  if (error instanceof GraphApiError) {
+    if (error.isAuthFailure) return new ConnectionError(INVALID_TOKEN_MESSAGE, { cause: error });
+    if (!error.isTransient) return new ConnectionError(notFoundMessage, { cause: error });
+  }
+  return new ConnectionError("Não foi possível consultar a Meta agora. Tente de novo.", {
+    cause: error,
+  });
+}
+
+/** Avalia escopos e validade pelo debug_token; devolve um aviso (não bloqueia) quando o token expira. */
+async function inspectManualToken(
+  graph: ConnectionDeps["graph"],
+  token: string,
+): Promise<string | null> {
+  let info: Awaited<ReturnType<ConnectionDeps["graph"]["inspectToken"]>>;
+  try {
+    info = await graph.inspectToken(token);
+  } catch (error) {
+    // O token já foi aceito pela Graph; sem a inspeção só perdemos o aviso de escopo e validade.
+    logGraphError("inspeção do token", error);
+    return null;
+  }
+  if (!info.isValid) throw new ConnectionError(INVALID_TOKEN_MESSAGE);
+  const missing = REQUIRED_SCOPES.filter((scope) => !info.scopes.includes(scope));
+  if (missing.length > 0) {
+    throw new ConnectionError(
+      `O token não tem a permissão ${missing.join(" e ")}. Gere o token de novo marcando as duas permissões do WhatsApp.`,
+    );
+  }
+  return info.expiresAt === null
+    ? null
+    : "Este token expira. Quando vencer o agente para de responder: gere um token com validade Nunca.";
+}
+
+/**
+ * Conecta um número já cadastrado na Meta com token permanente de usuário do sistema (sem Cadastro
+ * Incorporado). Valida token, número e vínculo com o WABA antes de gravar. Não chama `register`.
+ */
+export async function completeManualConnection(
+  deps: ConnectionDeps,
+  { wabaId, phoneNumberId, accessToken }: ManualConnectionInput,
+  userId: string,
+): Promise<ManualConnectionResult> {
+  const { graph } = deps;
+  const phone = await graph.getPhoneNumber(phoneNumberId, accessToken).catch((error: unknown) => {
+    throw manualGraphError(
+      "consulta do número (manual)",
+      error,
+      "Número não encontrado. Confira o ID do número de telefone.",
+    );
+  });
+
+  const phones = await graph.listPhoneNumbers(wabaId, accessToken).catch((error: unknown) => {
+    throw manualGraphError(
+      "lista de números do WABA (manual)",
+      error,
+      "Conta do WhatsApp Business não encontrada. Confira o ID da conta.",
+    );
+  });
+  if (!phones.some((p) => p.id === phone.id)) {
+    throw new ConnectionError("Este número não pertence à conta do WhatsApp Business informada.");
+  }
+
+  const warning = await inspectManualToken(graph, accessToken);
+  const connection = await persistConnection(deps, { wabaId, phone, token: accessToken }, userId);
+  return { connection, warning };
 }
 
 /** Consulta nome verificado e qualidade na Meta. Token inválido marca a conexão como "precisa reconectar". */

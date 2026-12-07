@@ -30,6 +30,7 @@ import {
   SignupError,
   type FacebookSdk,
 } from "./embedded-signup";
+import { ManualConnectionForm } from "./manual-connection-form";
 import { reportError, WHATSAPP_CONFIG_KEY, WHATSAPP_STATUS_KEY } from "./queries";
 import type { WhatsappStatus } from "./whatsapp-types";
 
@@ -137,8 +138,7 @@ export function ConnectionCard({ isAdmin }: Props) {
             Conexão com o WhatsApp
           </h2>
           <p className="text-sm text-muted-foreground">
-            Número oficial do instituto, ligado pela API da Meta em coexistência com o app WhatsApp
-            Business.
+            Número oficial do instituto, ligado pela API da Meta.
           </p>
         </div>
         {statusQuery.isSuccess && <Badge variant={badge.variant}>{badge.label}</Badge>}
@@ -194,32 +194,41 @@ export function ConnectionCard({ isAdmin }: Props) {
       )}
 
       {canConnect && (
-        <div className="mt-5 space-y-4">
-          <ol className="list-decimal space-y-1.5 pl-5 text-sm text-muted-foreground">
-            {STEPS.map((step) => (
-              <li key={step}>{step}</li>
-            ))}
-          </ol>
-          {(configQuery.isError || sdkError) && (
-            <p role="alert" className="text-sm text-destructive">
-              {sdkError ??
-                "Não foi possível preparar a conexão. Confira as chaves da Meta no servidor."}
-            </p>
-          )}
-          <Button
-            onClick={() => connect.mutate()}
-            disabled={connectDisabled}
-            className="min-h-11 w-full sm:w-auto"
-          >
-            {connect.isPending || (!sdk && !configQuery.isError && !sdkError) ? (
-              <Loader2 className="animate-spin" aria-hidden="true" />
-            ) : null}
-            {connect.isPending
-              ? "Aguardando a Meta..."
-              : status === "error"
-                ? "Reconectar WhatsApp"
-                : "Conectar WhatsApp"}
-          </Button>
+        <div className="mt-5 space-y-6">
+          <ManualConnectionForm />
+          <div className="space-y-4 border-t pt-5">
+            <div className="space-y-1">
+              <h3 className="text-base font-medium">Conexão por QR code</h3>
+              <p className="text-sm text-muted-foreground">
+                Requer que o app da Meta seja Tech Provider (cadastro incorporado).
+              </p>
+            </div>
+            <ol className="list-decimal space-y-1.5 pl-5 text-sm text-muted-foreground">
+              {STEPS.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+            {(configQuery.isError || sdkError) && (
+              <p role="alert" className="text-sm text-destructive">
+                {sdkError ??
+                  "Não foi possível preparar a conexão. Confira as chaves da Meta no servidor."}
+              </p>
+            )}
+            <Button
+              onClick={() => connect.mutate()}
+              disabled={connectDisabled}
+              className="min-h-11 w-full sm:w-auto"
+            >
+              {connect.isPending || (!sdk && !configQuery.isError && !sdkError) ? (
+                <Loader2 className="animate-spin" aria-hidden="true" />
+              ) : null}
+              {connect.isPending
+                ? "Aguardando a Meta..."
+                : status === "error"
+                  ? "Reconectar WhatsApp"
+                  : "Conectar WhatsApp"}
+            </Button>
+          </div>
         </div>
       )}
 
@@ -249,9 +258,9 @@ export function ConnectionCard({ isAdmin }: Props) {
           <AlertDialogHeader>
             <AlertDialogTitle>Desconectar o WhatsApp?</AlertDialogTitle>
             <AlertDialogDescription>
-              O agente deixa de receber e responder mensagens por este número. Para desvincular por
-              completo, abra o app WhatsApp Business em Configurações, Conta, Plataforma de negócios
-              e desconecte a conta por lá também.
+              O agente deixa de receber e responder mensagens por este número. Se o número foi
+              conectado por QR code, para desvincular por completo abra o app WhatsApp Business em
+              Configurações, Conta, Plataforma de negócios e desconecte a conta por lá também.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
