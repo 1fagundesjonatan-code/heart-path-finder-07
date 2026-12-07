@@ -22,6 +22,15 @@ const example = (n: number, enneagramType: AgentExample["enneagramType"]): Agent
 });
 
 describe("buildInstructions", () => {
+  test("roteiro do lead entra depois do canal, antes da crise, e sobrevive ao corte", () => {
+    const input = { ...base, channel: "whatsapp" as const, leadFlow: "ROTEIRO_LEAD", crisis: true };
+    const out = buildInstructions(input);
+    expect(out.indexOf("Canal: WhatsApp")).toBeLessThan(out.indexOf("ROTEIRO_LEAD"));
+    expect(out.indexOf("ROTEIRO_LEAD")).toBeLessThan(out.indexOf(CRISIS_DIRECTIVE));
+    expect(buildInstructions({ ...input, maxChars: 10 })).toContain("ROTEIRO_LEAD");
+    expect(buildInstructions({ ...base, leadFlow: "  " })).toBe(buildInstructions(base));
+  });
+
   test("piso vem antes da persona", () => {
     const out = buildInstructions(base);
     expect(out.startsWith(SAFETY_FLOOR)).toBe(true);

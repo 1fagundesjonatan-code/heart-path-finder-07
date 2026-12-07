@@ -8,9 +8,10 @@ import type { Database } from "@/integrations/supabase/types";
 import { buildInstructions } from "../domain/build-instructions";
 import { identitySchema } from "../domain/identity";
 import { createSearchKnowledgeTool } from "../knowledge/search.server";
+import type { LeadToolsFactory } from "./lead-tools-port";
 import type { ReplyDeps } from "./reply.server";
 
-const MAX_TOOL_STEPS = 4;
+const MAX_TOOL_STEPS = 8;
 const INSTRUCTIONS_MAX_CHARS = 32_000;
 const GENERATION_TIMEOUT_MS = 90_000;
 const typeGuidesSchema = z.record(z.string(), z.string());
@@ -29,8 +30,11 @@ async function hasReadyKnowledge(admin: SupabaseClient<Database>): Promise<boole
 }
 
 /** Gera a resposta com a versão ATIVA do agente (persona + identidade + base de conhecimento). */
-export function createReplyGenerator(admin: SupabaseClient<Database>): ReplyDeps["generate"] {
-  return async ({ conversationId, turns }) => {
+export function createReplyGenerator(
+  admin: SupabaseClient<Database>,
+  leadTools?: LeadToolsFactory,
+): ReplyDeps["generate"] {
+  return async ({ conversationId, turns, lead }) => {
     const { data: version, error } = await admin
       .from("ai_agent_versions")
       .select("id, persona, type_guides, identity, knowledge_enabled, model, max_output_tokens")
@@ -49,13 +53,13 @@ export function createReplyGenerator(admin: SupabaseClient<Database>): ReplyDeps
     const guides = typeGuidesSchema.safeParse(version.type_guides);
     const identity = identitySchema.safeParse(version.identity);
     const knowledgeAvailable = version.knowledge_enabled && (await hasReadyKnowledge(admin));
-    const tools = knowledgeAvailable
-      ? {
-          searchKnowledge: createSearchKnowledgeTool(admin, {
-            agent_version_id: version.id,
-          }),
-        }
-      : undefined;
+    const leadBundle = leadTools ? await leadTools({ conversationId, lead }) : null;
+    const tools = {
+      ...(knowledgeAvailable
+        ? { searchKnowledge: createSearchKnowledgeTool(admin, { agent_version_id: version.id }) }
+        : {}),
+      ...leadBundle?.tools,
+    };
 
     const startedAt = Date.now();
     try {
@@ -69,11 +73,12 @@ export function createReplyGenerator(admin: SupabaseClient<Database>): ReplyDeps
           enneagramType: null,
           examples: [],
           knowledgeAvailable,
+          leadFlow: leadBundle?.instructions,
           crisis: false,
           maxChars: INSTRUCTIONS_MAX_CHARS,
         }),
         messages: turns,
-        tools,
+        tools: Object.keys(tools).length > 0 ? tools : undefined,
         stopWhen: isStepCount(MAX_TOOL_STEPS),
         maxOutputTokens: version.max_output_tokens,
       });

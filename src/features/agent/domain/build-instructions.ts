@@ -25,6 +25,8 @@ export type BuildInstructionsInput = {
   enneagramType: number | null | undefined;
   examples: readonly AgentExample[];
   knowledgeAvailable: boolean;
+  /** Roteiro do fluxo de lead (WhatsApp). Entra depois do canal, antes da crise; nunca é cortado. */
+  leadFlow?: string;
   crisis: boolean;
   /** Teto aproximado em caracteres (tokens x 4). Piso, persona e crise nunca são cortados. */
   maxChars: number;
@@ -58,6 +60,7 @@ export function buildInstructions(input: BuildInstructionsInput): string {
   const knowledge = input.knowledgeAvailable ? KNOWLEDGE_BLOCK : null;
   const identity = input.identity ? formatIdentity(input.identity) : "";
   const channel = input.channel === "whatsapp" ? WHATSAPP_CHANNEL_BLOCK : null;
+  const leadFlow = input.leadFlow?.trim() || null;
   const crisis = input.crisis ? CRISIS_DIRECTIVE : null;
   const assemble = (guideBlock: string | null, exampleCount: number) =>
     join([
@@ -69,6 +72,7 @@ export function buildInstructions(input: BuildInstructionsInput): string {
       exampleCount > 0 ? formatExamples(examples.slice(0, exampleCount)) : null,
       knowledge,
       channel,
+      leadFlow,
       crisis,
     ]);
 
