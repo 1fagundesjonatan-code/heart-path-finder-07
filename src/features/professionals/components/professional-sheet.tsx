@@ -78,7 +78,7 @@ function ProfessionalDetail({
       registryCouncil: professional.registryCouncil,
       registryNumber: professional.registryNumber,
       registryState: professional.registryState as ProfessionalFields["registryState"],
-      specialties: professional.specialties,
+      specialtyIds: professional.specialties.map((s) => s.id),
       bio: professional.bio ?? "",
     },
   });

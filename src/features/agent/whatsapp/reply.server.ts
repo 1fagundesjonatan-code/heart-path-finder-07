@@ -1,6 +1,6 @@
 import { dailyWindowStart } from "../domain/chat-input";
 import { CRISIS_RESPONSE, detectCrisisSignals } from "../domain/crisis";
-import { getSkipReason, type SkipReason } from "../domain/whatsapp/gate";
+import { getLeadStageSkipReason, getSkipReason, type SkipReason } from "../domain/whatsapp/gate";
 import {
   AI_NOTICE,
   OPT_IN_CONFIRMATION,
@@ -10,7 +10,7 @@ import {
 import { isOptIn, isOptOut } from "../domain/whatsapp/opt-out";
 import { formatForWhatsApp, splitForWhatsApp } from "../domain/whatsapp/split-message";
 import { GraphApiError, type GraphClient } from "./graph-client.server";
-import type { ReplyContext, StoredMessage, WhatsappStore } from "./store";
+import type { LeadRecord, ReplyContext, StoredMessage, WhatsappStore } from "./store";
 
 const HISTORY_LIMIT = 20;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -22,7 +22,11 @@ export type ReplyDeps = {
   graph: Pick<GraphClient, "sendText" | "markReadWithTyping">;
   decryptToken: (ciphertext: string) => string;
   /** Texto cru do modelo (markdown), ou null se não há versão ativa do agente. */
-  generate: (input: { conversationId: string; turns: ChatTurn[] }) => Promise<string | null>;
+  generate: (input: {
+    conversationId: string;
+    turns: ChatTurn[];
+    lead: LeadRecord;
+  }) => Promise<string | null>;
   recordCrisis: (conversationId: string) => Promise<void>;
   dailyLimit: number;
   now?: () => Date;
@@ -40,6 +44,16 @@ type Run = { deps: ReplyDeps; ctx: ReplyContext; now: Date; token: string };
 
 function errorCodeOf(error: unknown): string {
   return error instanceof GraphApiError && error.code !== null ? String(error.code) : "send_failed";
+}
+
+async function runCrisisSideEffect(label: string, effect: () => Promise<void>): Promise<void> {
+  try {
+    await effect();
+  } catch (error) {
+    console.error(`whatsapp reply: ${label} falhou`, {
+      name: error instanceof Error ? error.name : "unknown",
+    });
+  }
 }
 
 function toTurns(messages: StoredMessage[]): ChatTurn[] {
@@ -82,6 +96,18 @@ async function sendTexts({ deps, ctx, now, token }: Run, bodies: string[]): Prom
   }
   if (sent > 0) {
     await store.touchConversation({ contactId: contact.id, at: now.toISOString(), inbound: false });
+  }
+}
+
+/** O indicador "Mentor respondendo" é cosmético: falhar aqui nunca impede (nem esconde) a resposta. */
+async function setReplyingIndicator({ deps, ctx }: Run, replying: boolean): Promise<void> {
+  try {
+    await deps.store.setLeadAgentReplying(ctx.lead.id, replying);
+  } catch (error) {
+    console.error("whatsapp reply: indicador do agente falhou", {
+      replying,
+      name: error instanceof Error ? error.name : "unknown",
+    });
   }
 }
 
@@ -143,6 +169,11 @@ export async function processInboundMessage(
   });
   if (reason) return skip(run, reason);
 
+  // Crise e opt-out/opt-in passam por cima da etapa do lead; o resto respeita o silêncio do agente.
+  const bypassesLeadStage = isCrisis || isOptOut(text) || (ctx.contact.optedOut && isOptIn(text));
+  const leadReason = bypassesLeadStage ? null : getLeadStageSkipReason(ctx.lead.stage);
+  if (leadReason) return skip(run, leadReason);
+
   run.token = deps.decryptToken(ctx.connection.tokenCiphertext);
   const { contact } = ctx;
 
@@ -183,21 +214,31 @@ export async function processInboundMessage(
     console.error("whatsapp reply: indicador de digitação falhou", { code: errorCodeOf(error) });
   }
 
-  let reply: string;
   if (isCrisis) {
-    reply = CRISIS_RESPONSE;
-    await deps.recordCrisis(ctx.conversation.id);
-  } else {
+    // Registro e alerta vêm antes do envio (sobrevivem a retries esgotados) e nunca bloqueiam a resposta de crise.
+    await runCrisisSideEffect("registro de crise", () => deps.recordCrisis(ctx.conversation.id));
+    if (ctx.lead.stage === "handed_off" || ctx.lead.stage === "in_care") {
+      await runCrisisSideEffect("alerta de crise no lead", () =>
+        store.setLeadAttention(ctx.lead.id, "crisis"),
+      );
+    }
+    return replyAndFinish(run, splitForWhatsApp(CRISIS_RESPONSE));
+  }
+
+  await setReplyingIndicator(run, true);
+  try {
     const history = await store.listRecentMessages(ctx.conversation.id, HISTORY_LIMIT);
     const generated = await deps.generate({
       conversationId: ctx.conversation.id,
       turns: toTurns(history),
+      lead: ctx.lead,
     });
-    if (generated === null) return skip(run, "no_active_version");
-    reply = formatForWhatsApp(generated);
-  }
+    if (generated === null) return await skip(run, "no_active_version");
 
-  const parts = splitForWhatsApp(reply);
-  if (parts.length === 0) throw new Error("O modelo devolveu resposta vazia");
-  return replyAndFinish(run, parts);
+    const parts = splitForWhatsApp(formatForWhatsApp(generated));
+    if (parts.length === 0) throw new Error("O modelo devolveu resposta vazia");
+    return await replyAndFinish(run, parts);
+  } finally {
+    await setReplyingIndicator(run, false);
+  }
 }

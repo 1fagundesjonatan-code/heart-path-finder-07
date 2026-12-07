@@ -6,6 +6,7 @@ import {
   OPT_OUT_CONFIRMATION,
   UNSUPPORTED_MEDIA_NOTICE,
 } from "../domain/whatsapp/notices";
+import type { LeadStage } from "@/shared/lead-stage";
 import { handleWebhookEvents } from "./handle-webhook.server";
 import { GraphApiError } from "./graph-client.server";
 import { processInboundMessage, type ReplyDeps } from "./reply.server";
@@ -267,6 +268,197 @@ describe("crise", () => {
     const off = setup({ connection: { agentEnabled: false } });
     await processInboundMessage(await off.receive("quero me matar"), off.deps);
     expect(off.sent).toHaveLength(0);
+  });
+});
+
+describe("etapa do lead", () => {
+  const setStage = (s: ReturnType<typeof setup>, stage: LeadStage) => {
+    [...s.memory.leads.values()][0]!.stage = stage;
+  };
+
+  test("lead novo recebe o lead no contexto do modelo", async () => {
+    const s = setup();
+    await processInboundMessage(await s.receive("oi"), s.deps);
+    expect(s.generate.mock.calls[0]![0].lead).toMatchObject({ stage: "new" });
+  });
+
+  test.each([
+    ["handed_off", "lead_with_professional"],
+    ["in_care", "lead_with_professional"],
+    ["closed", "lead_closed"],
+  ] as const)("lead %s: pula sem gerar nem enviar", async (stage, reason) => {
+    const s = setup();
+    const id = await s.receive("oi");
+    setStage(s, stage);
+    expect(await processInboundMessage(id, s.deps)).toEqual({ kind: "skipped", reason });
+    expect(s.generate).not.toHaveBeenCalled();
+    expect(s.sent).toHaveLength(0);
+  });
+
+  test("SAIR com lead in_care grava o opt-out e confirma", async () => {
+    const s = setup();
+    const id = await s.receive("sair");
+    setStage(s, "in_care");
+    await processInboundMessage(id, s.deps);
+    expect(s.memory.contacts[0]?.optedOut).toBe(true);
+    expect(s.bodies()).toEqual([OPT_OUT_CONFIRMATION]);
+    expect(s.generate).not.toHaveBeenCalled();
+  });
+
+  test("VOLTAR em opt-out confirma mesmo com lead encerrado", async () => {
+    const s = setup();
+    await processInboundMessage(await s.receive("sair"), s.deps);
+    s.sent.length = 0;
+    const id = await s.receive("voltar");
+    setStage(s, "closed");
+    await processInboundMessage(id, s.deps);
+    expect(s.bodies()).toEqual([OPT_IN_CONFIRMATION]);
+  });
+
+  test("VOLTAR sem opt-out não fura o silêncio do lead", async () => {
+    const s = setup();
+    const id = await s.receive("voltar");
+    setStage(s, "in_care");
+    expect(await processInboundMessage(id, s.deps)).toEqual({
+      kind: "skipped",
+      reason: "lead_with_professional",
+    });
+  });
+
+  test("crise com lead handed_off responde, marca atenção e não chama o modelo", async () => {
+    const s = setup();
+    const id = await s.receive("quero me matar");
+    setStage(s, "handed_off");
+    await processInboundMessage(id, s.deps);
+    expect(s.bodies().at(-1)).toBe(CRISIS_RESPONSE);
+    expect([...s.memory.leads.values()][0]!.attention).toBe("crisis");
+    expect(s.generate).not.toHaveBeenCalled();
+  });
+
+  test("falha ao marcar atenção de crise não impede a resposta de crise", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const s = setup();
+    const id = await s.receive("quero me matar");
+    setStage(s, "in_care");
+    s.memory.store.setLeadAttention = () => Promise.reject(new Error("db fora"));
+    expect(await processInboundMessage(id, s.deps)).toEqual({ kind: "replied" });
+    expect(s.bodies().at(-1)).toBe(CRISIS_RESPONSE);
+  });
+
+  test("falha ao registrar a crise não impede a resposta de crise", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const s = setup();
+    s.recordCrisis.mockRejectedValueOnce(new Error("insert falhou"));
+    const id = await s.receive("quero me matar");
+    expect(await processInboundMessage(id, s.deps)).toEqual({ kind: "replied" });
+    expect(s.bodies().at(-1)).toBe(CRISIS_RESPONSE);
+  });
+
+  test("crise com lead qualifying não marca atenção", async () => {
+    const s = setup();
+    await processInboundMessage(await s.receive("quero me matar"), s.deps);
+    expect([...s.memory.leads.values()][0]!.attention).toBeNull();
+  });
+
+  test("lead encerrado que escreve de novo é reaberto antes da resposta", async () => {
+    const s = setup();
+    await processInboundMessage(await s.receive("oi"), s.deps);
+    setStage(s, "closed");
+    const outcome = await processInboundMessage(await s.receive("voltei"), s.deps);
+    expect(outcome).toEqual({ kind: "replied" });
+    expect([...s.memory.leads.values()][0]).toMatchObject({ stage: "new", reopened: 1 });
+  });
+
+  test("mensagem duplicada não cria segundo lead", async () => {
+    const s = setup();
+    await s.receive("oi");
+    const event = {
+      type: "message" as const,
+      phoneNumberId: "PN1",
+      wamid: "wamid.in.1",
+      contact: { phone: PHONE, bsuid: null },
+      contactName: null,
+      kind: "text" as const,
+      text: "oi",
+      sentAt: NOW.toISOString(),
+    };
+    await handleWebhookEvents([event], {
+      store: s.memory.store,
+      enqueue: async () => undefined,
+      now: () => NOW,
+    });
+    expect(s.memory.leads.size).toBe(1);
+  });
+
+  test("webhook cria o lead antes de enfileirar", async () => {
+    const s = setup();
+    const order: string[] = [];
+    const ensure = s.memory.store.ensureLead;
+    s.memory.store.ensureLead = async (id) => {
+      order.push("ensureLead");
+      return ensure(id);
+    };
+    await handleWebhookEvents(
+      [
+        {
+          type: "message",
+          phoneNumberId: "PN1",
+          wamid: "wamid.x",
+          contact: { phone: PHONE, bsuid: null },
+          contactName: null,
+          kind: "text",
+          text: "oi",
+          sentAt: NOW.toISOString(),
+        },
+      ],
+      {
+        store: s.memory.store,
+        enqueue: async () => {
+          order.push("enqueue");
+        },
+        now: () => NOW,
+      },
+    );
+    expect(order).toEqual(["ensureLead", "enqueue"]);
+  });
+});
+
+describe("indicador Mentor respondendo", () => {
+  const replying = (s: ReturnType<typeof setup>) => [...s.memory.leads.values()][0]!.replying;
+
+  test("liga antes de gerar e desliga ao enviar", async () => {
+    const s = setup();
+    let during: boolean | null = null;
+    s.generate.mockImplementation(async () => {
+      during = replying(s);
+      return "ok";
+    });
+    await processInboundMessage(await s.receive("oi"), s.deps);
+    expect(during).toBe(true);
+    expect(replying(s)).toBe(false);
+  });
+
+  test("desliga quando a geração falha", async () => {
+    const s = setup();
+    s.generate.mockRejectedValue(new Error("modelo fora"));
+    await expect(processInboundMessage(await s.receive("oi"), s.deps)).rejects.toThrow();
+    expect(replying(s)).toBe(false);
+  });
+
+  test("desliga quando não há versão ativa", async () => {
+    const s = setup();
+    s.generate.mockResolvedValue(null);
+    await processInboundMessage(await s.receive("oi"), s.deps);
+    expect(replying(s)).toBe(false);
+  });
+
+  test("falha ao ligar o indicador não impede a resposta", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const s = setup();
+    s.memory.store.setLeadAgentReplying = () => Promise.reject(new Error("db fora"));
+    const outcome = await processInboundMessage(await s.receive("oi"), s.deps);
+    expect(outcome).toEqual({ kind: "replied" });
+    expect(s.bodies().at(-1)).toBe("Resposta do agente");
   });
 });
 

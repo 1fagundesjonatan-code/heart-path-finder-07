@@ -164,12 +164,13 @@ export const ADMIN_MODULES: readonly AdminModule[] = [
     slug: "crm",
     label: "CRM",
     icon: Briefcase,
-    description: "Contato único (lead ou cliente) com estágio, histórico, notas e linha do tempo.",
+    description: "Leads do WhatsApp por etapa, com a conversa e o profissional atribuído.",
     phase: 1,
     status: "Em desenvolvimento",
-    roles: ALL_STAFF,
+    roles: ["admin"],
     dependencies: ["Autenticação e papéis"],
-    delivery: "Entra com a entrega E5.",
+    delivery:
+      "Kanban de leads com a conversa em leitura, só para administradores. Envio pelo CRM e visão do profissional entram na fase 2.",
   },
   {
     id: "chat",

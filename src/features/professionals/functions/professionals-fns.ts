@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequestUrl } from "@tanstack/react-start/server";
 import { requireRole } from "@/features/auth/functions/require-role";
@@ -12,11 +13,11 @@ import {
   setVerificationSchema,
   updateProfessionalSchema,
 } from "../schemas";
-import type { ActionResult, Professional, ProfessionalList } from "../types";
+import type { ActionResult, Professional, ProfessionalList, Specialty } from "../types";
 
 const LIST_LIMIT = 200;
 const COLUMNS =
-  "user_id, full_name, registry_council, registry_number, registry_state, specialties, bio, verification_status, verification_note, verified_at, invite_accepted_at, created_at";
+  "user_id, full_name, registry_council, registry_number, registry_state, professional_specialties(specialties(id, slug, label, active)), bio, verification_status, verification_note, verified_at, invite_accepted_at, created_at";
 
 type Row = Pick<
   Database["public"]["Tables"]["professionals"]["Row"],
@@ -25,14 +26,13 @@ type Row = Pick<
   | "registry_council"
   | "registry_number"
   | "registry_state"
-  | "specialties"
   | "bio"
   | "verification_status"
   | "verification_note"
   | "verified_at"
   | "invite_accepted_at"
   | "created_at"
->;
+> & { professional_specialties: { specialties: Specialty | null }[] };
 
 function toProfessional(row: Row): Professional {
   return {
@@ -41,7 +41,9 @@ function toProfessional(row: Row): Professional {
     registryCouncil: row.registry_council as Professional["registryCouncil"],
     registryNumber: row.registry_number,
     registryState: row.registry_state,
-    specialties: row.specialties,
+    specialties: row.professional_specialties
+      .flatMap((link) => (link.specialties ? [link.specialties] : []))
+      .sort((a, b) => a.label.localeCompare(b.label, "pt-BR")),
     bio: row.bio,
     verificationStatus: row.verification_status as Professional["verificationStatus"],
     verificationNote: row.verification_note,
@@ -64,7 +66,7 @@ export const listProfessionalsFn = createServerFn({ method: "GET" })
       .limit(LIST_LIMIT + 1);
     if (data.status) query = query.eq("verification_status", data.status);
 
-    const { data: rows, error } = await query;
+    const { data: rows, error } = await query.returns<Row[]>();
     if (error) {
       console.error("listProfessionals: falha", { code: error.code });
       throw new Error("Não foi possível listar os profissionais.", { cause: error });
@@ -127,7 +129,7 @@ export const inviteProfessionalFn = createServerFn({ method: "POST" })
       p_registry_council: data.registryCouncil,
       p_registry_number: data.registryNumber,
       p_registry_state: data.registryState,
-      p_specialties: data.specialties,
+      p_specialty_ids: data.specialtyIds,
       p_bio: data.bio || undefined,
     });
     if (!error) return { ok: true };
@@ -143,6 +145,61 @@ export const inviteProfessionalFn = createServerFn({ method: "POST" })
     return { ok: false, message: mapProfessionalDbError(error) };
   });
 
+type Client = SupabaseClient<Database>;
+
+/** Insere as novas e remove as retiradas (nessa ordem, pra nunca ficar sem vínculos se algo falhar). */
+async function syncSpecialties(
+  supabase: Client,
+  professionalId: string,
+  desiredIds: string[],
+): Promise<ActionResult> {
+  const current = await supabase
+    .from("professional_specialties")
+    .select("specialty_id")
+    .eq("professional_id", professionalId);
+  if (current.error) {
+    console.error("syncSpecialties: falha ao ler", { code: current.error.code });
+    return { ok: false, message: ERROR_MESSAGES.generic };
+  }
+  const currentIds = new Set(current.data.map((row) => row.specialty_id));
+  const desired = new Set(desiredIds);
+  const toAdd = [...desired].filter((id) => !currentIds.has(id));
+  const toRemove = [...currentIds].filter((id) => !desired.has(id));
+
+  if (toAdd.length > 0) {
+    const active = await supabase
+      .from("specialties")
+      .select("id", { count: "exact", head: true })
+      .in("id", toAdd)
+      .eq("active", true);
+    if (active.error) {
+      console.error("syncSpecialties: falha ao validar", { code: active.error.code });
+      return { ok: false, message: ERROR_MESSAGES.generic };
+    }
+    if (active.count !== toAdd.length) return { ok: false, message: ERROR_MESSAGES.invalidInput };
+
+    const inserted = await supabase
+      .from("professional_specialties")
+      .insert(toAdd.map((specialty_id) => ({ professional_id: professionalId, specialty_id })));
+    if (inserted.error) {
+      console.error("syncSpecialties: falha ao inserir", { code: inserted.error.code });
+      return { ok: false, message: mapProfessionalDbError(inserted.error) };
+    }
+  }
+  if (toRemove.length > 0) {
+    const removed = await supabase
+      .from("professional_specialties")
+      .delete()
+      .eq("professional_id", professionalId)
+      .in("specialty_id", toRemove);
+    if (removed.error) {
+      console.error("syncSpecialties: falha ao remover", { code: removed.error.code });
+      return { ok: false, message: mapProfessionalDbError(removed.error) };
+    }
+  }
+  return { ok: true };
+}
+
 export const updateProfessionalFn = createServerFn({ method: "POST" })
   .middleware([requireRole(["admin", "collaborator"])])
   .inputValidator((data: unknown) => updateProfessionalSchema.parse(data))
@@ -155,7 +212,6 @@ export const updateProfessionalFn = createServerFn({ method: "POST" })
           registry_council: data.registryCouncil,
           registry_number: data.registryNumber,
           registry_state: data.registryState,
-          specialties: data.specialties,
           bio: data.bio || null,
         },
         { count: "exact" },
@@ -167,6 +223,9 @@ export const updateProfessionalFn = createServerFn({ method: "POST" })
       return { ok: false, message: mapProfessionalDbError(error) };
     }
     if (!count) return { ok: false, message: "Profissional não encontrado." };
+
+    const synced = await syncSpecialties(context.supabase, data.userId, data.specialtyIds);
+    if (!synced.ok) return synced;
     return { ok: true };
   });
 

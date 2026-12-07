@@ -64,7 +64,7 @@ begin
   set local role authenticated;
 
   select * into r from public.admin_register_professional(
-    'b0000000-0000-0000-0000-000000000011', 'Pro Um', 'CRP', ' 06/1234-a ', 'sp', array['ansiedade'], 'bio');
+    'b0000000-0000-0000-0000-000000000011', 'Pro Um', 'CRP', ' 06/1234-a ', 'sp', array[(select id from public.specialties where slug = 'anxiety')], 'bio');
   if r.invited_by <> 'b0000000-0000-0000-0000-000000000001' then raise exception 'FAIL invited_by errado'; end if;
   if r.registry_number <> '06/1234-A' or r.registry_state <> 'SP' then raise exception 'FAIL registro nao normalizado: % %', r.registry_number, r.registry_state; end if;
   if r.verification_status <> 'pending' or r.verified_at is not null then raise exception 'FAIL nasceu verificado'; end if;
@@ -179,7 +179,7 @@ begin
   set local role authenticated;
 
   update public.professionals
-     set bio = 'nova bio', specialties = array['luto', 'tcc']
+     set bio = 'nova bio'
    where user_id = 'b0000000-0000-0000-0000-000000000011';
   get diagnostics n = row_count;
   if n <> 1 then raise exception 'FAIL collaborator nao editou a ficha'; end if;

@@ -48,6 +48,8 @@ const handleMessage: Handler<"message"> = async (
   });
   // Duplicata ainda sem resposta é reenfileirada: cobre falha do enqueue na entrega anterior.
   if (message.status === "received") {
+    // Idempotente: cria o lead ou reabre o encerrado. Antes do enqueue, para o job já achar o lead.
+    await store.ensureLead(contact.id);
     await enqueue({ wamid: event.wamid, messageId: message.id, conversationId: conversation.id });
   }
 };

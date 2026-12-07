@@ -22,6 +22,7 @@ import { Route as AdminChatRouteImport } from './routes/admin/chat'
 import { Route as AdminModuloRouteImport } from './routes/admin/$modulo'
 import { Route as AdminProfissionaisIndexRouteImport } from './routes/admin/profissionais/index'
 import { Route as AdminLeadsIndexRouteImport } from './routes/admin/leads/index'
+import { Route as AdminCrmIndexRouteImport } from './routes/admin/crm/index'
 import { Route as AdminClientesIndexRouteImport } from './routes/admin/clientes/index'
 import { Route as ApiWhatsappWebhookRouteImport } from './routes/api/whatsapp/webhook'
 import { Route as AdminConfiguracoesUsuariosRouteImport } from './routes/admin/configuracoes/usuarios'
@@ -92,6 +93,11 @@ const AdminLeadsIndexRoute = AdminLeadsIndexRouteImport.update({
   path: '/leads/',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminCrmIndexRoute = AdminCrmIndexRouteImport.update({
+  id: '/crm/',
+  path: '/crm/',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminClientesIndexRoute = AdminClientesIndexRouteImport.update({
   id: '/clientes/',
   path: '/clientes/',
@@ -130,6 +136,7 @@ export interface FileRoutesByFullPath {
   '/admin/configuracoes/usuarios': typeof AdminConfiguracoesUsuariosRoute
   '/api/whatsapp/webhook': typeof ApiWhatsappWebhookRoute
   '/admin/clientes/': typeof AdminClientesIndexRoute
+  '/admin/crm/': typeof AdminCrmIndexRoute
   '/admin/leads/': typeof AdminLeadsIndexRoute
   '/admin/profissionais/': typeof AdminProfissionaisIndexRoute
 }
@@ -148,6 +155,7 @@ export interface FileRoutesByTo {
   '/admin/configuracoes/usuarios': typeof AdminConfiguracoesUsuariosRoute
   '/api/whatsapp/webhook': typeof ApiWhatsappWebhookRoute
   '/admin/clientes': typeof AdminClientesIndexRoute
+  '/admin/crm': typeof AdminCrmIndexRoute
   '/admin/leads': typeof AdminLeadsIndexRoute
   '/admin/profissionais': typeof AdminProfissionaisIndexRoute
 }
@@ -168,6 +176,7 @@ export interface FileRoutesById {
   '/admin/configuracoes/usuarios': typeof AdminConfiguracoesUsuariosRoute
   '/api/whatsapp/webhook': typeof ApiWhatsappWebhookRoute
   '/admin/clientes/': typeof AdminClientesIndexRoute
+  '/admin/crm/': typeof AdminCrmIndexRoute
   '/admin/leads/': typeof AdminLeadsIndexRoute
   '/admin/profissionais/': typeof AdminProfissionaisIndexRoute
 }
@@ -189,6 +198,7 @@ export interface FileRouteTypes {
     | '/admin/configuracoes/usuarios'
     | '/api/whatsapp/webhook'
     | '/admin/clientes/'
+    | '/admin/crm/'
     | '/admin/leads/'
     | '/admin/profissionais/'
   fileRoutesByTo: FileRoutesByTo
@@ -207,6 +217,7 @@ export interface FileRouteTypes {
     | '/admin/configuracoes/usuarios'
     | '/api/whatsapp/webhook'
     | '/admin/clientes'
+    | '/admin/crm'
     | '/admin/leads'
     | '/admin/profissionais'
   id:
@@ -226,6 +237,7 @@ export interface FileRouteTypes {
     | '/admin/configuracoes/usuarios'
     | '/api/whatsapp/webhook'
     | '/admin/clientes/'
+    | '/admin/crm/'
     | '/admin/leads/'
     | '/admin/profissionais/'
   fileRoutesById: FileRoutesById
@@ -333,6 +345,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminLeadsIndexRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/crm/': {
+      id: '/admin/crm/'
+      path: '/crm'
+      fullPath: '/admin/crm/'
+      preLoaderRoute: typeof AdminCrmIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/clientes/': {
       id: '/admin/clientes/'
       path: '/clientes'
@@ -373,6 +392,7 @@ interface AdminRouteChildren {
   AdminClientesIdRoute: typeof AdminClientesIdRoute
   AdminConfiguracoesUsuariosRoute: typeof AdminConfiguracoesUsuariosRoute
   AdminClientesIndexRoute: typeof AdminClientesIndexRoute
+  AdminCrmIndexRoute: typeof AdminCrmIndexRoute
   AdminLeadsIndexRoute: typeof AdminLeadsIndexRoute
   AdminProfissionaisIndexRoute: typeof AdminProfissionaisIndexRoute
 }
@@ -386,6 +406,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminClientesIdRoute: AdminClientesIdRoute,
   AdminConfiguracoesUsuariosRoute: AdminConfiguracoesUsuariosRoute,
   AdminClientesIndexRoute: AdminClientesIndexRoute,
+  AdminCrmIndexRoute: AdminCrmIndexRoute,
   AdminLeadsIndexRoute: AdminLeadsIndexRoute,
   AdminProfissionaisIndexRoute: AdminProfissionaisIndexRoute,
 }

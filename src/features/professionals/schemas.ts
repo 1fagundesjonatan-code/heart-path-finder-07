@@ -45,8 +45,8 @@ export const professionalFieldsSchema = z.object({
       "Use até 20 caracteres: letras, números, ponto, barra ou hífen.",
     ),
   registryState: z.enum(BR_STATES),
-  specialties: z
-    .array(z.string().trim().min(1).max(60))
+  specialtyIds: z
+    .array(z.string().uuid())
     .max(MAX_SPECIALTIES, `Máximo de ${MAX_SPECIALTIES} especialidades.`),
   bio: z.string().trim().max(2000, "Máximo de 2000 caracteres."),
 });
@@ -78,3 +78,15 @@ export const listProfessionalsSchema = z.object({
   status: z.enum(VERIFICATION_STATUSES).optional(),
 });
 export type ListProfessionalsInput = z.infer<typeof listProfessionalsSchema>;
+
+export const saveSpecialtySchema = z.object({
+  id: z.string().uuid().optional(),
+  label: z.string().trim().min(1, "Obrigatório.").max(80, "Máximo de 80 caracteres."),
+});
+export type SaveSpecialtyInput = z.infer<typeof saveSpecialtySchema>;
+
+export const setSpecialtyActiveSchema = z.object({
+  id: z.string().uuid(),
+  active: z.boolean(),
+});
+export type SetSpecialtyActiveInput = z.infer<typeof setSpecialtyActiveSchema>;

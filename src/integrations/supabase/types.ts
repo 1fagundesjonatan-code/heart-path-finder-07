@@ -775,6 +775,141 @@ export type Database = {
           },
         ];
       };
+      crm_lead_events: {
+        Row: {
+          actor: string;
+          actor_user_id: string | null;
+          created_at: string;
+          event_type: string;
+          from_stage: Database["public"]["Enums"]["crm_lead_stage"] | null;
+          id: number;
+          lead_id: string;
+          note: string | null;
+          professional_id: string | null;
+          to_stage: Database["public"]["Enums"]["crm_lead_stage"] | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          actor: string;
+          actor_user_id?: string | null;
+          created_at?: string;
+          event_type: string;
+          from_stage?: Database["public"]["Enums"]["crm_lead_stage"] | null;
+          id?: never;
+          lead_id: string;
+          note?: string | null;
+          professional_id?: string | null;
+          to_stage?: Database["public"]["Enums"]["crm_lead_stage"] | null;
+        };
+        Update: {
+          actor?: string;
+          actor_user_id?: string | null;
+          created_at?: string;
+          event_type?: string;
+          from_stage?: Database["public"]["Enums"]["crm_lead_stage"] | null;
+          id?: never;
+          lead_id?: string;
+          note?: string | null;
+          professional_id?: string | null;
+          to_stage?: Database["public"]["Enums"]["crm_lead_stage"] | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "crm_lead_events_lead_id_fkey";
+            columns: ["lead_id"];
+            isOneToOne: false;
+            referencedRelation: "crm_leads";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "crm_lead_events_professional_id_fkey";
+            columns: ["professional_id"];
+            isOneToOne: false;
+            referencedRelation: "professionals";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
+      crm_leads: {
+        Row: {
+          agent_replying_since: string | null;
+          assigned_professional_id: string | null;
+          attention_reason: string | null;
+          closed_at: string | null;
+          closed_reason: string | null;
+          created_at: string;
+          desired_specialty: string | null;
+          handed_off_at: string | null;
+          id: string;
+          needs_attention: boolean;
+          qualification_summary: string | null;
+          staff_last_read_at: string | null;
+          stage: Database["public"]["Enums"]["crm_lead_stage"];
+          stage_changed_at: string;
+          updated_at: string;
+          whatsapp_contact_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          agent_replying_since?: string | null;
+          assigned_professional_id?: string | null;
+          attention_reason?: string | null;
+          closed_at?: string | null;
+          closed_reason?: string | null;
+          created_at?: string;
+          desired_specialty?: string | null;
+          handed_off_at?: string | null;
+          id?: string;
+          needs_attention?: boolean;
+          qualification_summary?: string | null;
+          staff_last_read_at?: string | null;
+          stage?: Database["public"]["Enums"]["crm_lead_stage"];
+          stage_changed_at?: string;
+          updated_at?: string;
+          whatsapp_contact_id: string;
+        };
+        Update: {
+          agent_replying_since?: string | null;
+          assigned_professional_id?: string | null;
+          attention_reason?: string | null;
+          closed_at?: string | null;
+          closed_reason?: string | null;
+          created_at?: string;
+          desired_specialty?: string | null;
+          handed_off_at?: string | null;
+          id?: string;
+          needs_attention?: boolean;
+          qualification_summary?: string | null;
+          staff_last_read_at?: string | null;
+          stage?: Database["public"]["Enums"]["crm_lead_stage"];
+          stage_changed_at?: string;
+          updated_at?: string;
+          whatsapp_contact_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "crm_leads_assigned_professional_id_fkey";
+            columns: ["assigned_professional_id"];
+            isOneToOne: false;
+            referencedRelation: "professionals";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "crm_leads_desired_specialty_fkey";
+            columns: ["desired_specialty"];
+            isOneToOne: false;
+            referencedRelation: "specialties";
+            referencedColumns: ["slug"];
+          },
+          {
+            foreignKeyName: "crm_leads_whatsapp_contact_id_fkey";
+            columns: ["whatsapp_contact_id"];
+            isOneToOne: true;
+            referencedRelation: "whatsapp_contacts";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       crm_stage_history: {
         Row: {
           changed_at: string;
@@ -1082,6 +1217,70 @@ export type Database = {
         };
         Relationships: [];
       };
+      professional_availability: {
+        Row: {
+          end_time: string;
+          id: number;
+          professional_id: string;
+          start_time: string;
+          weekday: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          end_time: string;
+          id?: never;
+          professional_id: string;
+          start_time: string;
+          weekday: number;
+        };
+        Update: {
+          end_time?: string;
+          id?: never;
+          professional_id?: string;
+          start_time?: string;
+          weekday?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "professional_availability_professional_id_fkey";
+            columns: ["professional_id"];
+            isOneToOne: false;
+            referencedRelation: "professionals";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
+      professional_specialties: {
+        Row: {
+          professional_id: string;
+          specialty_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          professional_id: string;
+          specialty_id: string;
+        };
+        Update: {
+          professional_id?: string;
+          specialty_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "professional_specialties_professional_id_fkey";
+            columns: ["professional_id"];
+            isOneToOne: false;
+            referencedRelation: "professionals";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "professional_specialties_specialty_id_fkey";
+            columns: ["specialty_id"];
+            isOneToOne: false;
+            referencedRelation: "specialties";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       professionals: {
         Row: {
           bio: string | null;
@@ -1092,13 +1291,14 @@ export type Database = {
           registry_council: string;
           registry_number: string;
           registry_state: string;
-          specialties: string[];
           updated_at: string;
           user_id: string;
           verification_note: string | null;
           verification_status: string;
           verified_at: string | null;
           verified_by: string | null;
+          weekly_lead_capacity: number;
+          whatsapp_phone: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -1110,13 +1310,14 @@ export type Database = {
           registry_council: string;
           registry_number: string;
           registry_state: string;
-          specialties?: string[];
           updated_at?: string;
           user_id: string;
           verification_note?: string | null;
           verification_status?: string;
           verified_at?: string | null;
           verified_by?: string | null;
+          weekly_lead_capacity?: number;
+          whatsapp_phone?: string | null;
         };
         Update: {
           bio?: string | null;
@@ -1127,13 +1328,14 @@ export type Database = {
           registry_council?: string;
           registry_number?: string;
           registry_state?: string;
-          specialties?: string[];
           updated_at?: string;
           user_id?: string;
           verification_note?: string | null;
           verification_status?: string;
           verified_at?: string | null;
           verified_by?: string | null;
+          weekly_lead_capacity?: number;
+          whatsapp_phone?: string | null;
         };
         Relationships: [];
       };
@@ -1165,6 +1367,31 @@ export type Database = {
           locale?: string;
           timezone?: string;
           updated_at?: string;
+        };
+        Relationships: [];
+      };
+      specialties: {
+        Row: {
+          active: boolean;
+          created_at: string;
+          id: string;
+          label: string;
+          slug: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          active?: boolean;
+          created_at?: string;
+          id?: string;
+          label: string;
+          slug: string;
+        };
+        Update: {
+          active?: boolean;
+          created_at?: string;
+          id?: string;
+          label?: string;
+          slug?: string;
         };
         Relationships: [];
       };
@@ -1472,7 +1699,7 @@ export type Database = {
           p_registry_council: string;
           p_registry_number: string;
           p_registry_state: string;
-          p_specialties?: string[];
+          p_specialty_ids?: string[];
           p_user_id: string;
         };
         Returns: {
@@ -1484,13 +1711,14 @@ export type Database = {
           registry_council: string;
           registry_number: string;
           registry_state: string;
-          specialties: string[];
           updated_at: string;
           user_id: string;
           verification_note: string | null;
           verification_status: string;
           verified_at: string | null;
           verified_by: string | null;
+          weekly_lead_capacity: number;
+          whatsapp_phone: string | null;
         };
         SetofOptions: {
           from: "*";
@@ -1545,6 +1773,100 @@ export type Database = {
           contact_id: number;
           is_new: boolean;
         }[];
+      };
+      crm_change_stage: {
+        Args: {
+          p_actor: string;
+          p_actor_user_id: string;
+          p_closed_reason?: string;
+          p_expected_from: Database["public"]["Enums"]["crm_lead_stage"];
+          p_lead_id: string;
+          p_note: string;
+          p_professional_id?: string;
+          p_specialty?: string;
+          p_summary?: string;
+          p_to: Database["public"]["Enums"]["crm_lead_stage"];
+        };
+        Returns: boolean;
+      };
+      crm_ensure_lead: {
+        Args: { p_contact_id: string };
+        Returns: {
+          agent_replying_since: string | null;
+          assigned_professional_id: string | null;
+          attention_reason: string | null;
+          closed_at: string | null;
+          closed_reason: string | null;
+          created_at: string;
+          desired_specialty: string | null;
+          handed_off_at: string | null;
+          id: string;
+          needs_attention: boolean;
+          qualification_summary: string | null;
+          staff_last_read_at: string | null;
+          stage: Database["public"]["Enums"]["crm_lead_stage"];
+          stage_changed_at: string;
+          updated_at: string;
+          whatsapp_contact_id: string;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "crm_leads";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
+      crm_list_leads: {
+        Args: { p_limit?: number };
+        Returns: {
+          agent_replying_since: string;
+          assigned_professional_id: string;
+          attention_reason: string;
+          closed_at: string;
+          closed_reason: string;
+          contact_display_name: string;
+          contact_opted_out_at: string;
+          contact_phone: string;
+          contact_username: string;
+          conversation_id: string;
+          created_at: string;
+          desired_specialty: string;
+          handed_off_at: string;
+          id: string;
+          last_message_at: string;
+          last_message_direction: string;
+          last_message_preview: string;
+          needs_attention: boolean;
+          qualification_summary: string;
+          staff_last_read_at: string;
+          stage: Database["public"]["Enums"]["crm_lead_stage"];
+          stage_changed_at: string;
+          unread_count: number;
+          whatsapp_contact_id: string;
+        }[];
+      };
+      crm_mark_lead_read: { Args: { p_lead_id: string }; Returns: undefined };
+      crm_professional_candidates: {
+        Args: { p_specialty: string };
+        Returns: {
+          bio: string;
+          full_name: string;
+          recent_handoffs: number;
+          slot_count: number;
+          specialty_slugs: string[];
+          user_id: string;
+          weekly_lead_capacity: number;
+          whatsapp_phone: string;
+        }[];
+      };
+      crm_set_attention: { Args: { p_lead_id: string; p_reason: string }; Returns: undefined };
+      crm_staff_move_lead: {
+        Args: {
+          p_lead_id: string;
+          p_note?: string;
+          p_to: Database["public"]["Enums"]["crm_lead_stage"];
+        };
+        Returns: undefined;
       };
       current_contact_id: { Args: Record<PropertyKey, never>; Returns: number };
       has_active_consent: {
@@ -1604,6 +1926,7 @@ export type Database = {
     Enums: {
       app_role: "admin" | "collaborator" | "partner" | "client";
       consent_type: "terms" | "privacy" | "marketing" | "ai_memory" | "enneagram_profile_share";
+      crm_lead_stage: "new" | "onboarding" | "qualifying" | "handed_off" | "in_care" | "closed";
       crm_stage:
         | "visitor"
         | "lead_captured"
@@ -1731,6 +2054,7 @@ export const Constants = {
     Enums: {
       app_role: ["admin", "collaborator", "partner", "client"],
       consent_type: ["terms", "privacy", "marketing", "ai_memory", "enneagram_profile_share"],
+      crm_lead_stage: ["new", "onboarding", "qualifying", "handed_off", "in_care", "closed"],
       crm_stage: [
         "visitor",
         "lead_captured",
