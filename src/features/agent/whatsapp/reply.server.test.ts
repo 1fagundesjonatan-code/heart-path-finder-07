@@ -345,6 +345,15 @@ describe("etapa do lead", () => {
     expect(s.bodies().at(-1)).toBe(CRISIS_RESPONSE);
   });
 
+  test("falha ao registrar a crise não impede a resposta de crise", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const s = setup();
+    s.recordCrisis.mockRejectedValueOnce(new Error("insert falhou"));
+    const id = await s.receive("quero me matar");
+    expect(await processInboundMessage(id, s.deps)).toEqual({ kind: "replied" });
+    expect(s.bodies().at(-1)).toBe(CRISIS_RESPONSE);
+  });
+
   test("crise com lead qualifying não marca atenção", async () => {
     const s = setup();
     await processInboundMessage(await s.receive("quero me matar"), s.deps);

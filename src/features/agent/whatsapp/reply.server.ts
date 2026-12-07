@@ -46,6 +46,16 @@ function errorCodeOf(error: unknown): string {
   return error instanceof GraphApiError && error.code !== null ? String(error.code) : "send_failed";
 }
 
+async function runCrisisSideEffect(label: string, effect: () => Promise<void>): Promise<void> {
+  try {
+    await effect();
+  } catch (error) {
+    console.error(`whatsapp reply: ${label} falhou`, {
+      name: error instanceof Error ? error.name : "unknown",
+    });
+  }
+}
+
 function toTurns(messages: StoredMessage[]): ChatTurn[] {
   return messages.flatMap((message): ChatTurn[] => {
     if (!message.body || message.status === "failed" || message.status === "pending") return [];
@@ -205,19 +215,14 @@ export async function processInboundMessage(
   }
 
   if (isCrisis) {
-    await deps.recordCrisis(ctx.conversation.id);
-    const outcome = await replyAndFinish(run, splitForWhatsApp(CRISIS_RESPONSE));
-    // depois do envio: o alerta no card nunca pode bloquear a resposta de crise
+    // Registro e alerta vêm antes do envio (sobrevivem a retries esgotados) e nunca bloqueiam a resposta de crise.
+    await runCrisisSideEffect("registro de crise", () => deps.recordCrisis(ctx.conversation.id));
     if (ctx.lead.stage === "handed_off" || ctx.lead.stage === "in_care") {
-      try {
-        await store.setLeadAttention(ctx.lead.id, "crisis");
-      } catch (error) {
-        console.error("whatsapp reply: alerta de crise no lead falhou", {
-          name: error instanceof Error ? error.name : "unknown",
-        });
-      }
+      await runCrisisSideEffect("alerta de crise no lead", () =>
+        store.setLeadAttention(ctx.lead.id, "crisis"),
+      );
     }
-    return outcome;
+    return replyAndFinish(run, splitForWhatsApp(CRISIS_RESPONSE));
   }
 
   await setReplyingIndicator(run, true);
