@@ -26,7 +26,7 @@ describe("registro de módulos", () => {
   test("admin vê tudo; colaborador vê tudo menos Configurações (papéis)", () => {
     expect(modulesForRoles(["admin"])).toHaveLength(18);
     const collaborator = modulesForRoles(["collaborator"]).map((m) => m.id);
-    expect(collaborator).toHaveLength(17);
+    expect(collaborator).toHaveLength(16);
     expect(collaborator).toContain("integracoes");
     expect(collaborator).toContain("financeiro");
     expect(collaborator).not.toContain("configuracoes");

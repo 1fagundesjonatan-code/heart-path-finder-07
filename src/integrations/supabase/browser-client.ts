@@ -12,3 +12,8 @@ export function createBrowserUploadClient(): SupabaseClient<Database> {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
 }
+
+/** Cliente do navegador só para Realtime: o chamador injeta o JWT com `realtime.setAuth`. */
+export function createBrowserRealtimeClient(): SupabaseClient<Database> {
+  return createBrowserUploadClient();
+}

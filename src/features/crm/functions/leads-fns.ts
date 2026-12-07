@@ -35,6 +35,7 @@ type ListRow = {
   last_message_direction: string | null;
   last_message_preview: string | null;
   unread_count: number | null;
+  agent_replying_since: string | null;
 };
 
 function fail(scope: string, error: { code?: string | null }, message: string): never {
@@ -63,6 +64,7 @@ function toCard(row: ListRow, professionalNames: Map<string, string>): LeadCard 
     lastMessageDirection: direction === "in" || direction === "out" ? direction : null,
     lastMessagePreview: row.last_message_preview,
     unreadCount: Number(row.unread_count ?? 0),
+    agentReplyingSince: row.agent_replying_since,
   };
 }
 
@@ -85,10 +87,8 @@ export const listLeadsFn = createServerFn({ method: "GET" })
     const names = new Map(professionals.data.map((p) => [p.user_id, p.full_name]));
     const rows = leads.data;
     return {
-      leads: rows
-        .slice(0, LEAD_LIMIT)
-        .map((row) => toCard(row, names))
-        .sort((a, b) => b.stageChangedAt.localeCompare(a.stageChangedAt)),
+      // A RPC já ordena por última atividade (mensagem mais recente, senão criação do lead).
+      leads: rows.slice(0, LEAD_LIMIT).map((row) => toCard(row, names)),
       truncated: rows.length > LEAD_LIMIT,
     };
   });
@@ -105,7 +105,7 @@ export const getLeadFn = createServerFn({ method: "GET" })
     const lead = await supabase
       .from("crm_leads")
       .select(
-        "id, stage, stage_changed_at, desired_specialty, assigned_professional_id, needs_attention, attention_reason, qualification_summary, closed_reason, staff_last_read_at, whatsapp_contact_id, whatsapp_contacts!inner(display_name, username, phone, opted_out_at)",
+        "id, stage, stage_changed_at, desired_specialty, assigned_professional_id, needs_attention, attention_reason, qualification_summary, closed_reason, staff_last_read_at, agent_replying_since, whatsapp_contact_id, whatsapp_contacts!inner(display_name, username, phone, opted_out_at)",
       )
       .eq("id", data.id)
       .maybeSingle();
@@ -179,6 +179,7 @@ export const getLeadFn = createServerFn({ method: "GET" })
       lastMessageDirection: null,
       lastMessagePreview: leadConversation?.lastMessagePreview ?? null,
       unreadCount: 0,
+      agentReplyingSince: row.agent_replying_since,
       qualificationSummary: row.qualification_summary,
       closedReason: row.closed_reason as ClosedReason | null,
       events: events.data.map((event): LeadEvent => ({

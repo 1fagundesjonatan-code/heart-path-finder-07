@@ -17,6 +17,7 @@ export type LeadCard = {
   lastMessageDirection: "in" | "out" | null;
   lastMessagePreview: string | null;
   unreadCount: number;
+  agentReplyingSince: string | null;
 };
 
 export type LeadEvent = {
