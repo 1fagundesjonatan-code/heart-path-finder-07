@@ -36,11 +36,11 @@ const manualConnectionSchema = z.object({
   wabaId: z
     .string()
     .trim()
-    .regex(/^d{5,32}$/),
+    .regex(/^\d{5,32}$/),
   phoneNumberId: z
     .string()
     .trim()
-    .regex(/^d{5,32}$/),
+    .regex(/^\d{5,32}$/),
   accessToken: z.string().trim().min(20).max(1000),
 });
 const agentSettingsSchema = z.object({
