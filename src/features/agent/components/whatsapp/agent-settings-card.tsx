@@ -72,7 +72,7 @@ export function AgentSettingsCard({ status }: Props) {
         Agente no WhatsApp
       </h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        Este é o número real do instituto. Comece com o agente restrito a números de teste e abra
+        Este é o número real do The Self Map. Comece com o agente restrito a números de teste e abra
         para todos só depois de validar as respostas.
       </p>
 
@@ -170,7 +170,7 @@ export function AgentSettingsCard({ status }: Props) {
             <AlertDialogTitle>Ligar o agente para todo mundo?</AlertDialogTitle>
             <AlertDialogDescription>
               A lista de números de teste está vazia. Qualquer pessoa que escrever para o número do
-              instituto receberá resposta do agente.
+              The Self Map receberá resposta do agente.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

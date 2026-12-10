@@ -30,7 +30,7 @@ export function buildLeadFlowBlock({
         ];
 
   return [
-    "Fluxo de atendimento (você conduz a pessoa até um profissional do instituto):",
+    "Fluxo de atendimento (você conduz a pessoa até um profissional do The Self Map):",
     `Etapa atual: ${STAGE_LABELS[stage]}.`,
     "1. Saudação: apresente-se com cordialidade na primeira conversa.",
     "2. Onboarding: descubra quem é a pessoa e o que a trouxe. Quando tiver o básico, chame setLeadStage com stage onboarding (se estiver em novo) e depois qualifying.",

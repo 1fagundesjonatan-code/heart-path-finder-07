@@ -51,7 +51,7 @@ describe("formatIdentity", () => {
       name: "Sol",
       role: "assistente",
       does: "tirar dúvidas",
-      employer: "The Self Institute",
+      employer: "The Self Map",
       audience: "alunos",
       tone: "calmo",
       never: "mentir",

@@ -3,7 +3,7 @@ import { LandingPage } from "@/features/landing";
 
 const TITLE = "The Self Map | Autoconhecimento com método";
 const DESCRIPTION =
-  "Comece com um teste de Eneagrama gratuito e continue com mentor de IA, tarefas, foco e profissionais de verdade. The Self Map, do The Self Institute.";
+  "Comece com um teste de Eneagrama gratuito e continue com mentor de IA, tarefas, foco e profissionais de verdade. The Self Map.";
 
 export const Route = createFileRoute("/")({
   head: () => ({
