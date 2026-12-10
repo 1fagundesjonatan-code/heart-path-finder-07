@@ -1,6 +1,6 @@
-# The Self Map (The Self Institute)
+# The Self Map
 
-Plataforma do The Self Institute: teste público de autoconhecimento (Eneagrama, sem caráter de diagnóstico), captação de leads/CRM e painel administrativo (17 módulos planejados) no mesmo app. Repositório da conta do cliente (`1fagundesjonatan-code`).
+Plataforma do The Self Map: teste público de autoconhecimento (Eneagrama, sem caráter de diagnóstico), captação de leads/CRM e painel administrativo (17 módulos planejados) no mesmo app. Repositório da conta do cliente (`1fagundesjonatan-code`).
 
 ## Stack
 
@@ -38,6 +38,10 @@ Ver `.env.example` (nomes sem valores).
 | `INNGEST_DEV` | Servidor, `1` em dev local (dispensa as chaves) |
 | `INNGEST_EVENT_KEY` | Servidor, obrigatória em produção (enviar eventos) |
 | `INNGEST_SIGNING_KEY` | Segredo, somente servidor, obrigatória em produção (verifica as chamadas do Inngest em `/api/inngest`) |
+| `ANTHROPIC_API_KEY` | Segredo, somente servidor (todo o texto do agente, `claude-opus-5-5`) |
+| `OPENAI_API_KEY` | Segredo, somente servidor (só embeddings e transcrição de áudio) |
+| `AI_TEXT_EFFORT` | Servidor, `low` (padrão), `medium` ou `high`: profundidade do raciocínio do Claude no admin e no WhatsApp |
+| `AI_DAILY_MESSAGE_LIMIT` | Servidor, mensagens por usuário por dia (padrão 50) |
 | `META_APP_ID` | Servidor (WhatsApp, devolvida por `getEmbeddedSignupConfigFn`) |
 | `META_APP_SECRET` | Segredo, somente servidor (troca do code e HMAC do webhook) |
 | `META_CONFIG_ID` | Servidor (config_id do Cadastro Incorporado) |
