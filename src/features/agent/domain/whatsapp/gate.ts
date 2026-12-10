@@ -63,6 +63,13 @@ export function getLeadStageSkipReason(
 
 export const ECHO_PAUSE_MS = 12 * 60 * 60 * 1000;
 
+/** Pausa depois que o Mentor IA não conseguiu responder e a conversa passou para a equipe. */
+export const AI_HANDOFF_PAUSE_MS = 24 * 60 * 60 * 1000;
+
+export function pauseUntilAfterAiHandoff(now: Date): Date {
+  return new Date(now.getTime() + AI_HANDOFF_PAUSE_MS);
+}
+
 export function pauseUntilAfterEcho(now: Date): Date {
   return new Date(now.getTime() + ECHO_PAUSE_MS);
 }
