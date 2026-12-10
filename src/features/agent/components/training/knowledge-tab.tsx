@@ -210,7 +210,7 @@ export function KnowledgeTab() {
             <p className="font-serif text-lg">Adicione o primeiro conteúdo</p>
             <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
               Cole um texto ou envie um PDF acima. O agente passa a consultar esse material para
-              responder com base no que o instituto realmente ensina.
+              responder com base no que o The Self Map realmente ensina.
             </p>
           </div>
         )}

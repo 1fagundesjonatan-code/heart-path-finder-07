@@ -1,12 +1,13 @@
 import { z } from "zod";
-import { CHAT_MODEL_IDS } from "@/integrations/ai/models";
+import { TEXT_MODEL_IDS } from "@/integrations/ai/models";
 import { identitySchema } from "./domain/identity";
 
 export const MAX_PERSONA_CHARS = 12_000;
 export const MAX_TYPE_GUIDE_CHARS = 4_000;
 export const MAX_LABEL_CHARS = 80;
-export const MIN_OUTPUT_TOKENS = 100;
-export const MAX_OUTPUT_TOKENS = 4_000;
+/** O limite inclui o raciocínio do modelo (sempre ligado no Opus 5.5), por isso a faixa começa alta. */
+export const MIN_OUTPUT_TOKENS = 1_024;
+export const MAX_OUTPUT_TOKENS = 16_000;
 
 const TYPE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"] as const;
 
@@ -30,7 +31,7 @@ export const updateDraftSchema = z.object({
     .transform((guides) => Object.fromEntries(Object.entries(guides).filter(([, text]) => text))),
   /** Ausente mantém a identidade atual do rascunho. */
   identity: identitySchema.optional(),
-  model: z.enum(CHAT_MODEL_IDS),
+  model: z.enum(TEXT_MODEL_IDS),
   maxOutputTokens: z.number().int().min(MIN_OUTPUT_TOKENS).max(MAX_OUTPUT_TOKENS),
   knowledgeEnabled: z.boolean(),
 });

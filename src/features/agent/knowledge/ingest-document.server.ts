@@ -7,7 +7,7 @@ import {
   TRANSCRIPTION_MODEL_ID,
   VISION_MODEL_ID,
 } from "@/integrations/ai/models";
-import { embeddingModel } from "@/integrations/ai/provider.server";
+import { embeddingModel } from "@/integrations/ai/openai.server";
 import { recordUsage } from "@/integrations/ai/usage.server";
 import { inngest } from "@/integrations/inngest/client";
 import { createServiceRoleClient } from "@/integrations/supabase/admin-client.server";
