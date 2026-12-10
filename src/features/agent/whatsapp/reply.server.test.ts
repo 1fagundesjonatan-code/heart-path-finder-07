@@ -2,16 +2,20 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { CRISIS_RESPONSE } from "../domain/crisis";
 import {
   AI_NOTICE,
+  HANDOFF_NOTICE,
   OPT_IN_CONFIRMATION,
   OPT_OUT_CONFIRMATION,
   UNSUPPORTED_MEDIA_NOTICE,
 } from "../domain/whatsapp/notices";
 import type { LeadStage } from "@/shared/lead-stage";
+import { getLeadStageSkipReason } from "../domain/whatsapp/gate";
 import { handleWebhookEvents } from "./handle-webhook.server";
 import { GraphApiError } from "./graph-client.server";
-import { processInboundMessage, type ReplyDeps } from "./reply.server";
+import { processInboundMessage, type GenerateResult, type ReplyDeps } from "./reply.server";
 import type { ConnectionRecord } from "./store";
 import { createInMemoryStore } from "./testing/in-memory-store";
+
+const text = (value: string): GenerateResult => ({ kind: "text", text: value });
 
 const NOW = new Date("2026-12-02T15:00:00Z");
 const PHONE = "5511999990000";
@@ -35,7 +39,7 @@ function setup({ connection = {}, dailyLimit = 30 }: Scenario = {}) {
   });
   const sent: { to?: string; recipient?: string; body: string; token: string }[] = [];
   const typing: string[] = [];
-  const generate = vi.fn<ReplyDeps["generate"]>(async () => "Resposta do agente");
+  const generate = vi.fn<ReplyDeps["generate"]>(async () => text("Resposta do agente"));
   const recordCrisis = vi.fn<ReplyDeps["recordCrisis"]>(async () => undefined);
   const graph = {
     sendText: vi.fn<ReplyDeps["graph"]["sendText"]>(async (args) => {
@@ -118,7 +122,7 @@ describe("resposta normal", () => {
 
   test("converte markdown e divide respostas longas", async () => {
     const s = setup();
-    s.generate.mockResolvedValue(`## Título\n\n**negrito** ${"palavra ".repeat(700)}`);
+    s.generate.mockResolvedValue(text(`## Título\n\n**negrito** ${"palavra ".repeat(700)}`));
     await s.receive("oi");
     await processInboundMessage(1, s.deps);
     const reply = s.bodies().slice(1);
@@ -202,6 +206,31 @@ describe("gate: quando NÃO responde", () => {
     const outcome = await processInboundMessage(1, s.deps);
     expect(outcome).toEqual({ kind: "skipped", reason: "paused" });
     expect(s.sent).toHaveLength(0);
+  });
+
+  test.each([
+    ["eco", 12],
+    ["manual", 3],
+  ])("crise e SAIR furam a pausa de %s; mensagem comum segue paused", async (_origin, hours) => {
+    const s = setup();
+    const id = await s.receive("oi");
+    [...s.memory.conversations.values()][0]!.pausedUntil = new Date(
+      NOW.getTime() + hours * 3_600_000,
+    ).toISOString();
+    expect(await processInboundMessage(id, s.deps)).toEqual({ kind: "skipped", reason: "paused" });
+
+    expect(await processInboundMessage(await s.receive("quero me matar"), s.deps)).toEqual({
+      kind: "replied",
+    });
+    expect(s.bodies().at(-1)).toBe(CRISIS_RESPONSE);
+    expect(await processInboundMessage(await s.receive("sair"), s.deps)).toEqual({
+      kind: "replied",
+    });
+    expect(s.bodies().at(-1)).toBe(OPT_OUT_CONFIRMATION);
+    expect(await processInboundMessage(await s.receive("bom dia"), s.deps)).toEqual({
+      kind: "skipped",
+      reason: "paused",
+    });
   });
 
   test("pausa vencida volta a responder", async () => {
@@ -431,7 +460,7 @@ describe("indicador Mentor respondendo", () => {
     let during: boolean | null = null;
     s.generate.mockImplementation(async () => {
       during = replying(s);
-      return "ok";
+      return text("ok");
     });
     await processInboundMessage(await s.receive("oi"), s.deps);
     expect(during).toBe(true);
@@ -447,7 +476,7 @@ describe("indicador Mentor respondendo", () => {
 
   test("desliga quando não há versão ativa", async () => {
     const s = setup();
-    s.generate.mockResolvedValue(null);
+    s.generate.mockResolvedValue({ kind: "no_active_version" });
     await processInboundMessage(await s.receive("oi"), s.deps);
     expect(replying(s)).toBe(false);
   });
@@ -549,11 +578,201 @@ describe("idempotência e falhas de envio", () => {
 
   test("sem versão ativa do agente a mensagem é marcada como skipped", async () => {
     const s = setup();
-    s.generate.mockResolvedValue(null);
+    s.generate.mockResolvedValue({ kind: "no_active_version" });
     expect(await processInboundMessage(await s.receive("oi"), s.deps)).toEqual({
       kind: "skipped",
       reason: "no_active_version",
     });
+  });
+
+  describe.each([
+    ["recusa do modelo", { kind: "refused" }],
+    ["limite de saída sem resposta", { kind: "no_response" }],
+  ] as const)("%s passa para humano", (_label, result) => {
+    const DAY = 24 * 60 * 60 * 1000;
+
+    test("envia o aviso, pausa 24h, marca atenção, marca como lida e não relança", async () => {
+      const s = setup();
+      s.generate.mockResolvedValue(result);
+      const id = await s.receive("oi");
+
+      expect(await processInboundMessage(id, s.deps)).toEqual({
+        kind: "skipped",
+        reason: "handed_to_human",
+      });
+      expect(s.bodies()).toEqual([AI_NOTICE, HANDOFF_NOTICE]);
+      expect(s.memory.messages.find((m) => m.id === id)?.status).toBe("read");
+      expect([...s.memory.conversations.values()][0]!.pausedUntil).toBe(
+        new Date(NOW.getTime() + DAY).toISOString(),
+      );
+      expect([...s.memory.leads.values()][0]!.attention).toBe("ai_handoff");
+      expect(s.generate).toHaveBeenCalledTimes(1);
+    });
+
+    test.each(["new", "qualifying"] as const)(
+      "marca atenção ai_handoff com o lead em %s",
+      async (stage) => {
+        const s = setup();
+        s.generate.mockResolvedValue(result);
+        const id = await s.receive("oi");
+        [...s.memory.leads.values()][0]!.stage = stage;
+        await processInboundMessage(id, s.deps);
+        expect([...s.memory.leads.values()][0]!.attention).toBe("ai_handoff");
+      },
+    );
+
+    test.each(["handed_off", "in_care"] as const)(
+      "lead em %s nem gera resposta, então não há passagem nem atenção",
+      async (stage) => {
+        const s = setup();
+        s.generate.mockResolvedValue(result);
+        const id = await s.receive("oi");
+        [...s.memory.leads.values()][0]!.stage = stage;
+        await processInboundMessage(id, s.deps);
+        expect(s.generate).not.toHaveBeenCalled();
+        expect([...s.memory.leads.values()][0]!.attention).toBeNull();
+      },
+    );
+
+    test("crise, SAIR e VOLTAR furam a pausa do handoff; mensagem comum segue paused", async () => {
+      const s = setup();
+      s.generate.mockResolvedValue(result);
+      await processInboundMessage(await s.receive("oi"), s.deps);
+
+      expect(await processInboundMessage(await s.receive("quero me matar"), s.deps)).toEqual({
+        kind: "replied",
+      });
+      expect(s.bodies().at(-1)).toBe(CRISIS_RESPONSE);
+      expect(await processInboundMessage(await s.receive("sair"), s.deps)).toEqual({
+        kind: "replied",
+      });
+      expect(s.bodies().at(-1)).toBe(OPT_OUT_CONFIRMATION);
+      expect(await processInboundMessage(await s.receive("voltar"), s.deps)).toEqual({
+        kind: "replied",
+      });
+      expect(s.bodies().at(-1)).toBe(OPT_IN_CONFIRMATION);
+
+      s.sent.length = 0;
+      expect(await processInboundMessage(await s.receive("e agora?"), s.deps)).toEqual({
+        kind: "skipped",
+        reason: "paused",
+      });
+      expect(s.sent).toHaveLength(0);
+    });
+
+    test("envio definitivo falho devolve razão honesta e loga erro", async () => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const s = setup();
+      s.generate.mockResolvedValue(result);
+      const id = await s.receive("oi");
+      s.graph.sendText
+        .mockImplementationOnce(async (args) => {
+          s.sent.push({ to: args.to, body: args.body, token: args.token });
+          return { wamid: "wamid.out.notice" };
+        })
+        .mockRejectedValueOnce(new GraphApiError("janela", { status: 400, code: 131047 }));
+
+      expect(await processInboundMessage(id, s.deps)).toEqual({
+        kind: "skipped",
+        reason: "handed_to_human_notice_failed",
+      });
+      expect(error.mock.calls.some((c) => String(c[0]).includes("não foi entregue"))).toBe(true);
+    });
+
+    test("falha ao desfazer a pausa loga erro explícito e relança o erro do envio", async () => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const s = setup();
+      s.generate.mockResolvedValue(result);
+      const id = await s.receive("oi");
+      s.graph.sendText
+        .mockImplementationOnce(async (args) => {
+          s.sent.push({ to: args.to, body: args.body, token: args.token });
+          return { wamid: "wamid.out.notice" };
+        })
+        .mockRejectedValueOnce(new GraphApiError("indisponível", { status: 503 }));
+      const realPause = s.memory.store.pauseAgent;
+      let calls = 0;
+      s.memory.store.pauseAgent = (conversationId, until) => {
+        calls += 1;
+        return calls === 1
+          ? realPause(conversationId, until)
+          : Promise.reject(new Error("db fora"));
+      };
+
+      await expect(processInboundMessage(id, s.deps)).rejects.toBeInstanceOf(GraphApiError);
+      expect(error.mock.calls.some((c) => String(c[0]).includes("aviso pode se perder"))).toBe(
+        true,
+      );
+    });
+
+    test("falha na pausa e na atenção não bloqueia o aviso e não loga conteúdo", async () => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const s = setup();
+      s.generate.mockResolvedValue(result);
+      s.memory.store.pauseAgent = () => Promise.reject(new Error("db fora com segredo"));
+      s.memory.store.setLeadAttention = () => Promise.reject(new Error("db fora com segredo"));
+      const id = await s.receive("oi");
+
+      expect(await processInboundMessage(id, s.deps)).toEqual({
+        kind: "skipped",
+        reason: "handed_to_human",
+      });
+      expect(s.bodies().at(-1)).toBe(HANDOFF_NOTICE);
+      expect(JSON.stringify(error.mock.calls)).not.toContain("segredo");
+    });
+
+    test("próxima mensagem dentro das 24h não gera resposta nem novo aviso", async () => {
+      const s = setup();
+      s.generate.mockResolvedValue(result);
+      await processInboundMessage(await s.receive("oi"), s.deps);
+      s.sent.length = 0;
+      const second = await s.receive("alguém aí?");
+
+      expect(await processInboundMessage(second, s.deps)).toEqual({
+        kind: "skipped",
+        reason: "paused",
+      });
+      expect(s.sent).toHaveLength(0);
+      expect(s.generate).toHaveBeenCalledTimes(1);
+    });
+
+    test("envio transitório falha: relança e desfaz a pausa para o retry reenviar o aviso", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const s = setup();
+      s.generate.mockResolvedValue(result);
+      const id = await s.receive("oi");
+      s.graph.sendText
+        .mockImplementationOnce(async (args) => {
+          s.sent.push({ to: args.to, body: args.body, token: args.token });
+          return { wamid: "wamid.out.notice" };
+        })
+        .mockRejectedValueOnce(new GraphApiError("indisponível", { status: 503 }));
+
+      await expect(processInboundMessage(id, s.deps)).rejects.toBeInstanceOf(GraphApiError);
+      expect(s.memory.messages.find((m) => m.id === id)?.status).toBe("received");
+
+      s.generate.mockResolvedValue(result);
+      expect(await processInboundMessage(id, s.deps)).toEqual({
+        kind: "skipped",
+        reason: "handed_to_human",
+      });
+      expect(s.bodies().at(-1)).toBe(HANDOFF_NOTICE);
+    });
+  });
+
+  test("o aviso de IA enviado antes da geração não vira a última mensagem do histórico (prefill)", async () => {
+    const s = setup();
+    await processInboundMessage(await s.receive("oi"), s.deps);
+    expect(s.generate.mock.calls[0]![0].turns).toEqual([{ role: "user", content: "oi" }]);
+  });
+
+  test("histórico que começa em resposta do agente chega ao modelo começando no cliente", async () => {
+    const s = setup();
+    await processInboundMessage(await s.receive("oi"), s.deps);
+    await processInboundMessage(await s.receive("e agora?"), s.deps);
+    const turns = s.generate.mock.calls.at(-1)![0].turns;
+    expect(turns[0]?.role).toBe("user");
+    expect(turns.at(-1)?.role).toBe("user");
   });
 
   test("falha do indicador de digitação não impede a resposta", async () => {

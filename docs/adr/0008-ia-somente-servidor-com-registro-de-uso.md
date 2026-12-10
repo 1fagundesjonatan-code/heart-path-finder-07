@@ -1,6 +1,6 @@
 # ADR 0008: IA só no servidor, com registro de uso e custo por chamada
 
-- Status: aceito
+- Status: aceito (itens 2, 6 e 7 atualizados pelo ADR 0010)
 - Data: 2026-11-24
 
 ## Contexto

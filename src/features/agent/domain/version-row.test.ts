@@ -6,11 +6,11 @@ const row: AgentVersionRow = {
   version: 2,
   status: "active",
   label: null,
-  model: "gpt-5.4-mini",
+  model: "claude-opus-5-5",
   persona: "P",
   type_guides: { "1": "g1", "2": 5 },
   identity: { name: "Aurora" },
-  max_output_tokens: 800,
+  max_output_tokens: 4000,
   knowledge_enabled: true,
   created_at: "2026-11-27T10:00:00Z",
   created_by: "u1",
@@ -23,7 +23,7 @@ describe("toAgentVersion", () => {
     const v = toAgentVersion(row, new Map([["u1", "Ana"]]));
     expect(v).toMatchObject({
       id: 3,
-      maxOutputTokens: 800,
+      maxOutputTokens: 4000,
       createdByName: "Ana",
       publishedByName: null,
     });

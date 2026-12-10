@@ -10,7 +10,7 @@ export const Route = createFileRoute("/eneagrama")({
       {
         name: "description",
         content:
-          "Um teste reflexivo de 162 afirmações para revelar seu tipo de eneagrama. Gratuito, com resultado imediato. The Self Map, do The Self Institute.",
+          "Um teste reflexivo de 162 afirmações para revelar seu tipo de eneagrama. Gratuito, com resultado imediato. The Self Map.",
       },
       { property: "og:title", content: TITLE },
       {

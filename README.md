@@ -1,6 +1,6 @@
 # The Self Map
 
-Plataforma do The Self Institute: teste público de autoconhecimento (Eneagrama), captação de leads e painel administrativo (CRM, métricas, usuários e papéis) no mesmo app.
+Plataforma do The Self Map: teste público de autoconhecimento (Eneagrama), captação de leads e painel administrativo (CRM, métricas, usuários e papéis) no mesmo app.
 
 ## Stack
 
@@ -22,15 +22,15 @@ pnpm dev
 
 ## Comandos
 
-| Comando | O que faz |
-|---------|-----------|
-| `pnpm dev` | Servidor de desenvolvimento |
-| `pnpm build` | Build de produção (saída em `.vercel/output`) |
-| `pnpm preview` | Preview do build |
-| `pnpm typecheck` | `tsc --noEmit` |
-| `pnpm lint` | ESLint |
-| `pnpm test` | Vitest |
-| `pnpm format` | Prettier |
+| Comando          | O que faz                                     |
+| ---------------- | --------------------------------------------- |
+| `pnpm dev`       | Servidor de desenvolvimento                   |
+| `pnpm build`     | Build de produção (saída em `.vercel/output`) |
+| `pnpm preview`   | Preview do build                              |
+| `pnpm typecheck` | `tsc --noEmit`                                |
+| `pnpm lint`      | ESLint                                        |
+| `pnpm test`      | Vitest                                        |
+| `pnpm format`    | Prettier                                      |
 
 ## Deploy
 

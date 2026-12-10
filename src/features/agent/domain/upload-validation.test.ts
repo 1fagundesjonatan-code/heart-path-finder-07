@@ -41,9 +41,9 @@ describe("validateKnowledgeUpload", () => {
     expect(validateKnowledgeUpload({ mimeType, sizeBytes: max + 1 }).ok).toBe(false);
   });
 
-  test("vídeo aceita até 200 MB e imagem até 10 MB", () => {
+  test("vídeo aceita até 200 MB e imagem até 5 MB (limite da API da Anthropic)", () => {
     expect(KNOWLEDGE_UPLOAD_MAX_BYTES.video).toBe(200 * MB);
-    expect(KNOWLEDGE_UPLOAD_MAX_BYTES.image).toBe(10 * MB);
+    expect(KNOWLEDGE_UPLOAD_MAX_BYTES.image).toBe(5 * MB);
   });
 
   test.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])("rejeita tamanho %s", (sizeBytes) => {

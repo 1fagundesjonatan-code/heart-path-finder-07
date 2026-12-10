@@ -121,6 +121,17 @@ begin
     raise exception 'FAIL motivo de atencao invalido';
   exception when sqlstate '22023' then null; end;
 
+  -- ai_handoff (migration 20261209000200): aceito pela RPC e pelo check
+  perform public.crm_set_attention(v_lead, 'ai_handoff');
+  select * into l from public.crm_leads where id = v_lead;
+  if not l.needs_attention or l.attention_reason <> 'ai_handoff' then
+    raise exception 'FAIL ai_handoff nao gravado'; end if;
+  raise notice 'PASS ai_handoff aceito com needs_attention';
+  begin
+    update public.crm_leads set needs_attention = true, attention_reason = 'bogus' where id = v_lead;
+    raise exception 'FAIL check aceitou motivo invalido';
+  exception when check_violation then raise notice 'PASS check rejeita motivo invalido'; end;
+
   if not public.crm_change_stage(v_lead, 'qualifying', 'handed_off', 'agent', null, 'enc', v_pro) then
     raise exception 'FAIL handed_off com profissional'; end if;
   select * into l from public.crm_leads where id = v_lead;

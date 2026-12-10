@@ -1,13 +1,16 @@
-import type { ChatModelId } from "./models";
+import type { TextModelId } from "./models";
 
 /** Dólares por 1M de tokens. */
 export type ModelPrice = { input: number; output: number; cachedInput: number };
 
 /**
- * Preços ainda não informados (decisão D-1/D-2 do plano). Sem preço, o custo é `null`
- * e a UI mostra "custo indisponível", nunca zero.
+ * Sem preço, o custo é `null` e a UI mostra "custo indisponível", nunca zero (vale para o modelo
+ * de fallback da Anthropic, transcrição e embeddings). A escrita de cache é cobrada acima da
+ * entrada normal, mas o `ai_usage` não tem coluna de escrita: aqui ela conta como entrada comum.
  */
-export const MODEL_PRICES: Partial<Record<ChatModelId, ModelPrice>> = {};
+export const MODEL_PRICES: Partial<Record<TextModelId, ModelPrice>> = {
+  "claude-opus-5-5": { input: 4, output: 20, cachedInput: 0.2 },
+};
 
 export type TokenCounts = { inputTokens: number; outputTokens: number; cachedInputTokens: number };
 

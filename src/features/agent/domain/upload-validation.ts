@@ -12,7 +12,7 @@ const RULES: Record<
     maxBytes: 200 * MB,
     label: "vídeo",
   },
-  image: { mimes: ["image/png", "image/jpeg", "image/webp"], maxBytes: 10 * MB, label: "imagem" },
+  image: { mimes: ["image/png", "image/jpeg", "image/webp"], maxBytes: 5 * MB, label: "imagem" },
   text: { mimes: ["text/plain", "text/markdown"], maxBytes: 1 * MB, label: "texto" },
 };
 

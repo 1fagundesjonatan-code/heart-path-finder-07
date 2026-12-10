@@ -182,7 +182,7 @@ function FileSource() {
           <FileUp aria-hidden="true" className="size-6 text-muted-foreground" />
           <span className="text-sm font-medium">Arraste um arquivo ou toque para escolher</span>
           <span id={ids.hint} className="text-xs text-muted-foreground">
-            PDF até 25 MB, vídeo (MP4, MOV) até 200 MB e imagem (PNG, JPG, WebP) até 10 MB.
+            PDF até 25 MB, vídeo (MP4, MOV) até 200 MB e imagem (PNG, JPG, WebP) até 5 MB.
           </span>
           <input
             ref={inputRef}
