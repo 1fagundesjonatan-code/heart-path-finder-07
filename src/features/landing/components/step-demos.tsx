@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { types } from "@/data/enneagram";
+import { scaleLetters, types } from "@/data/enneagram";
 import { cn } from "@/lib/utils";
 import type { ScreenId } from "../content";
 
@@ -13,7 +13,7 @@ const SECOND_TYPE = 5;
 const QUIZ_STATEMENT = "Prefiro planejar o meu dia antes de começar.";
 
 const demoLabels: Partial<Record<ScreenId, string>> = {
-  quiz: "Animação do teste: uma afirmação aparece, a resposta 4 da escala de 1 a 5 é marcada e a barra de progresso avança",
+  quiz: "Animação do teste: uma afirmação aparece, a opção D, entre as opções de A a E, é marcada e a barra de progresso avança",
   result:
     "Animação do resultado: as barras dos nove tipos crescem e a pontuação do Tipo 4 sobe até 82",
   chat: "Animação da conversa com o mentor de IA: uma pergunta, o indicador de digitando e duas respostas",
@@ -65,10 +65,10 @@ function QuizDemo() {
               key={value}
               className="relative grid size-11 place-items-center rounded-full border border-border font-serif text-base"
             >
-              {value}
+              {scaleLetters[value]}
               {value === 4 && (
                 <span className="demo-select absolute inset-0 grid place-items-center rounded-full bg-foreground text-background">
-                  {value}
+                  {scaleLetters[value]}
                 </span>
               )}
             </div>
