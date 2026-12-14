@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { scaleLabels, type Question } from "@/data/enneagram";
+import { scaleLabels, scaleLetters, type Question } from "@/data/enneagram";
 
 type Props = {
   question: Question;
@@ -57,9 +57,12 @@ export function Quiz({
   // Atalhos de tecla única só valem com o foco dentro do grupo de opções (WCAG 2.1.4).
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (OPTIONS.some((v) => String(v) === event.key)) {
+    const chosen = OPTIONS.find(
+      (v) => scaleLetters[v] === event.key.toUpperCase() || String(v) === event.key,
+    );
+    if (chosen !== undefined) {
       event.preventDefault();
-      onChoose(Number(event.key));
+      onChoose(chosen);
       return;
     }
     const focusedIndex = optionRefs.current.findIndex((el) => el === document.activeElement);
@@ -132,6 +135,7 @@ export function Quiz({
                 type="button"
                 role="radio"
                 aria-checked={active}
+                aria-label={`${scaleLetters[value]}, ${scaleLabels[value]}`}
                 tabIndex={value === focusable ? 0 : -1}
                 onFocus={() => setFocusable(value)}
                 onClick={() => onChoose(value)}
@@ -144,7 +148,7 @@ export function Quiz({
                 ].join(" ")}
               >
                 <span className={["font-serif text-2xl", active ? "" : "text-primary"].join(" ")}>
-                  {value}
+                  {scaleLetters[value]}
                 </span>
                 <span
                   className={[
@@ -160,7 +164,7 @@ export function Quiz({
         </div>
 
         <p className="mt-8 hidden text-xs uppercase tracking-[0.18em] text-muted-foreground md:block">
-          Dica: com o foco nas opções, use as teclas 1–5 e as setas
+          Dica: com o foco nas opções, use as teclas A–E e as setas
         </p>
       </div>
 

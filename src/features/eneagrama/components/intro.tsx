@@ -43,7 +43,7 @@ export function Intro({ onStart, total }: { onStart: () => void; total: number }
           </span>
         </button>
         <span className="text-sm text-muted-foreground">
-          Escala 1 (não me identifico) a 5 (me identifico totalmente)
+          Opções de A (não me identifico) a E (me identifico totalmente)
         </span>
       </div>
 
