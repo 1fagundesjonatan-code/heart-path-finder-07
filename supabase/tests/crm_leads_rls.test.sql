@@ -127,10 +127,13 @@ begin
   if not l.needs_attention or l.attention_reason <> 'ai_handoff' then
     raise exception 'FAIL ai_handoff nao gravado'; end if;
   raise notice 'PASS ai_handoff aceito com needs_attention';
+  -- service_role nao tem update direto nessas colunas: o check e exercitado como dono do teste
+  reset role;
   begin
     update public.crm_leads set needs_attention = true, attention_reason = 'bogus' where id = v_lead;
     raise exception 'FAIL check aceitou motivo invalido';
   exception when check_violation then raise notice 'PASS check rejeita motivo invalido'; end;
+  set local role service_role;
 
   if not public.crm_change_stage(v_lead, 'qualifying', 'handed_off', 'agent', null, 'enc', v_pro) then
     raise exception 'FAIL handed_off com profissional'; end if;
