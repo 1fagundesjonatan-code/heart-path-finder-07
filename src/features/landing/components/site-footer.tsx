@@ -1,6 +1,7 @@
 import { NonDiagnosticNotice } from "@/features/eneagrama/components/non-diagnostic-notice";
 import { footer } from "../content";
-import { Logo } from "./site-header";
+import { CrisisNote } from "./crisis-note";
+import { Logo } from "./logo";
 
 const footerLinkClass =
   "focus-ring inline-flex min-h-11 items-center rounded-sm text-[15px] text-muted-foreground transition-colors duration-150 hover:text-foreground";
@@ -33,19 +34,7 @@ export function SiteFooter() {
           ))}
         </div>
 
-        <p
-          role="note"
-          className="mt-14 rounded-xl bg-secondary px-5 py-4 text-[15px] leading-[1.5] md:px-6"
-        >
-          <strong className="font-medium">{footer.crisis.lead}</strong>{" "}
-          <a
-            href="tel:188"
-            className="focus-ring rounded-sm font-medium underline decoration-primary decoration-2 underline-offset-4"
-          >
-            {footer.crisis.action}
-          </a>{" "}
-          {footer.crisis.rest}
-        </p>
+        <CrisisNote className="mt-14" />
 
         <div className="mt-8 flex flex-col gap-3 py-6 text-sm text-muted-foreground md:flex-row md:items-center md:justify-between">
           <NonDiagnosticNotice short className="text-sm" />

@@ -1,22 +1,13 @@
-import { Link } from "@tanstack/react-router";
+import { Logo } from "@/features/landing/components/logo";
 import { NonDiagnosticNotice } from "./non-diagnostic-notice";
 
 export function SiteHeader() {
   return (
     <header className="border-b border-border/60">
-      <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-5">
-        <Link
-          to="/"
-          className="flex min-h-11 items-baseline gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
-        >
-          <span className="text-[17px] font-semibold leading-none tracking-[-0.03em]">
-            The Self Map
-          </span>
-          <span className="text-sm leading-none text-muted-foreground">Eneagrama</span>
-          <span className="sr-only">, voltar ao início</span>
-        </Link>
-        <div className="hidden text-xs uppercase tracking-[0.18em] text-muted-foreground md:block">
-          Autoconhecimento · 9 tipos
+      <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-3">
+        <Logo />
+        <div className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
+          Mapa Inicial
         </div>
       </div>
     </header>
