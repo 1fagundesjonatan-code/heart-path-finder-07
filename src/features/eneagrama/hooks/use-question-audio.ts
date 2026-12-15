@@ -14,6 +14,13 @@ type Options = {
   nextQuestionId: number | undefined;
 };
 
+function statusFromPlayError(error: unknown): AudioStatus {
+  if (!(error instanceof DOMException)) return "idle";
+  if (error.name === "NotAllowedError") return "blocked";
+  if (error.name === "NotSupportedError") return "missing";
+  return "idle";
+}
+
 /**
  * Leitura em voz da afirmação atual. Um único HTMLAudioElement é reutilizado:
  * trocar de pergunta para o áudio anterior antes de tocar o novo.
@@ -36,7 +43,11 @@ export function useQuestionAudio({ active, questionId, nextQuestionId }: Options
     element.preload = "auto";
     element.addEventListener("ended", () => setStatus("idle"));
     element.addEventListener("error", () => {
-      if (element.getAttribute("src")) setStatus("missing");
+      if (!element.getAttribute("src")) return;
+      // Só 404/formato inválido vira "sem áudio"; falha de rede é transitória e permite nova tentativa.
+      setStatus(
+        element.error?.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED ? "missing" : "idle",
+      );
     });
     audioRef.current = element;
     return element;
@@ -60,15 +71,14 @@ export function useQuestionAudio({ active, questionId, nextQuestionId }: Options
       const request = ++requestRef.current;
       element.pause();
       const url = questionAudioUrl(id);
-      if (!element.src.endsWith(url)) element.src = url;
+      if (!element.src.endsWith(url) || element.error) element.src = url;
       element.currentTime = 0;
       playingIdRef.current = id;
       setStatus("playing");
       element.play().catch((error: unknown) => {
         if (request !== requestRef.current) return;
         playingIdRef.current = undefined;
-        const blocked = error instanceof DOMException && error.name === "NotAllowedError";
-        setStatus(blocked ? "blocked" : "missing");
+        setStatus(statusFromPlayError(error));
       });
     },
     [getAudio],
@@ -109,7 +119,9 @@ export function useQuestionAudio({ active, questionId, nextQuestionId }: Options
     const next = !enabled;
     writeVoicePreference(next);
     setEnabled(next);
-  }, [enabled]);
+    // Religar no meio do teste: o clique é o gesto que o iOS exige, então toca aqui e não só no efeito.
+    if (next && active && questionId !== undefined) play(questionId);
+  }, [active, enabled, play, questionId]);
 
   const replay = useCallback(() => {
     if (questionId !== undefined) play(questionId, { force: true });
