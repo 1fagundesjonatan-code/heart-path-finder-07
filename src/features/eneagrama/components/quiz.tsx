@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { scaleLabels, scaleLetters, type Question } from "@/data/enneagram";
+import type { AudioStatus } from "../hooks/use-question-audio";
+import { VoiceControls } from "./voice-controls";
 
 type Props = {
   question: Question;
@@ -10,6 +12,12 @@ type Props = {
   onChoose: (value: number) => void;
   onBack: () => void;
   onForward: () => void;
+  voice: {
+    enabled: boolean;
+    status: AudioStatus;
+    onToggle: () => void;
+    onReplay: () => void;
+  };
 };
 
 const OPTIONS = [1, 2, 3, 4, 5] as const;
@@ -29,6 +37,7 @@ export function Quiz({
   onChoose,
   onBack,
   onForward,
+  voice,
 }: Props) {
   const cardRef = useRef<HTMLDivElement>(null);
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -83,8 +92,11 @@ export function Quiz({
     <section aria-label="Teste" className="mx-auto max-w-3xl px-6 py-12 md:py-20">
       <div className="mb-12">
         <div className="flex items-center justify-between text-[11px] uppercase tracking-[0.2em] text-muted-foreground">
-          <span>
-            Pergunta {index + 1} <span className="text-foreground/50">/ {total}</span>
+          <span className="flex items-center gap-1">
+            <span>
+              Pergunta {index + 1} <span className="text-foreground/50">/ {total}</span>
+            </span>
+            <VoiceControls {...voice} />
           </span>
           <span>{progress}% concluído</span>
         </div>
