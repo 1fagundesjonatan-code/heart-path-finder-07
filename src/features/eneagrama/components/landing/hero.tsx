@@ -70,6 +70,11 @@ export function Hero({ total, saved, onStart, onResume, onDiscard }: Props) {
             className="hero-in mt-5 text-sm tabular-nums leading-relaxed text-muted-foreground"
           >
             {saved ? hero.savedMeta(nextQuestion, total) : hero.meta(total)}
+            {saved && (
+              <span className="mt-1 block text-[13px] text-muted-foreground/80">
+                {hero.savedNote}
+              </span>
+            )}
           </p>
         </div>
       </div>

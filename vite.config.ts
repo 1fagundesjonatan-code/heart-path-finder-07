@@ -16,6 +16,16 @@ export default defineConfig(({ command }) => ({
     viteReact(),
     tailwindcss(),
     // Nitro so no build: em dev o preset vercel tenta emular o runtime da Vercel e o SSR fica indisponivel.
-    command === "build" && nitro({ preset: "vercel", vercel: { functions: { maxDuration: 300 } } }),
+    command === "build" &&
+      nitro({
+        preset: "vercel",
+        vercel: { functions: { maxDuration: 300 } },
+        // Áudios sem hash no nome: cache público de 7 dias, sem immutable, para poder trocar o arquivo.
+        routeRules: {
+          "/audio/eneagrama/**": {
+            headers: { "cache-control": "public, max-age=604800, stale-while-revalidate=86400" },
+          },
+        },
+      }),
   ],
 }));

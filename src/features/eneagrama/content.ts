@@ -30,6 +30,7 @@ export const hero = {
     `${total} afirmações · 15–25 min · Gratuito · Você pode pausar e continuar depois`,
   savedMeta: (nextQuestion: number, total: number) =>
     `Você parou na afirmação ${nextQuestion} de ${total}`,
+  savedNote: "O progresso fica salvo só neste aparelho.",
 } as const;
 
 export const honesty = {

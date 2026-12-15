@@ -21,7 +21,6 @@ export function VoiceControls({ enabled, status, onToggle, onReplay }: Props) {
         type="button"
         aria-pressed={enabled}
         aria-label="Leitura da afirmação em voz"
-        title={enabled ? "Desligar a leitura em voz" : "Ligar a leitura em voz"}
         onClick={onToggle}
         className={`${BUTTON} justify-center`}
       >
