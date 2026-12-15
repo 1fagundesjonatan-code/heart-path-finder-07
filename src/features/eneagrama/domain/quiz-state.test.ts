@@ -12,7 +12,36 @@ const items: Question[] = [1, 2, 3].map((id) => ({
 const reduce = createQuizReducer(items);
 
 describe("quizReducer", () => {
-  const started = reduce(initialQuizState, { type: "start" });
+  const started = reduce(reduce(initialQuizState, { type: "start" }), { type: "begin" });
+
+  test("começar passa pelo lembrete antes das perguntas", () => {
+    const reminder = reduce(initialQuizState, { type: "start" });
+    expect(reminder).toEqual({ phase: "reminder", index: 0, answers: {} });
+    expect(reduce(reminder, { type: "answer", value: 3 })).toBe(reminder);
+    expect(reduce(reminder, { type: "begin" })).toEqual({ phase: "quiz", index: 0, answers: {} });
+  });
+
+  test("continuar leva ao lembrete mantendo respostas e índice salvos", () => {
+    const resumed = reduce(initialQuizState, { type: "resume", answers: { 1: 4, 2: 2 }, index: 2 });
+    expect(resumed).toEqual({ phase: "reminder", index: 2, answers: { 1: 4, 2: 2 } });
+    const quiz = reduce(resumed, { type: "begin" });
+    expect(quiz.phase).toBe("quiz");
+    expect(reduce(quiz, { type: "answer", value: 5 }).answers).toEqual({ 1: 4, 2: 2, 3: 5 });
+  });
+
+  test("continuar com índice fora do intervalo é ajustado", () => {
+    expect(reduce(initialQuizState, { type: "resume", answers: { 1: 1 }, index: 99 }).index).toBe(
+      2,
+    );
+    expect(reduce(initialQuizState, { type: "resume", answers: { 1: 1 }, index: -3 }).index).toBe(
+      0,
+    );
+  });
+
+  test("begin fora do lembrete não faz nada", () => {
+    expect(reduce(started, { type: "begin" })).toBe(started);
+    expect(reduce(initialQuizState, { type: "begin" })).toBe(initialQuizState);
+  });
 
   test("duas respostas seguidas gravam em perguntas diferentes, sem sobrescrever", () => {
     const first = reduce(started, { type: "answer", value: 4 });

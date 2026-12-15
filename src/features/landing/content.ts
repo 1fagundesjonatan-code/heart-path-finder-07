@@ -99,7 +99,7 @@ export const features = {
       name: "Teste de Eneagrama",
       status: "soon",
       title: "Um teste que leva a sério o seu tempo.",
-      body: "162 afirmações respondidas em escala de 1 a 5, com resultado completo: tipo, asas, direções de estresse e segurança e pontuação dos nove tipos.",
+      body: "162 afirmações respondidas em 5 opções, de A a E, com resultado completo: tipo, asas, direções de estresse e segurança e pontuação dos nove tipos.",
       items: ["Gratuito, sempre. [Confirmar]", "Resultado na hora, sem esperar e-mail."],
       screen: "result",
     },

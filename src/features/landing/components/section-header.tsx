@@ -2,11 +2,16 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import type { Emphasized } from "../content";
 
-type EyebrowProps = { children: ReactNode; className?: string; icon?: ReactNode };
+type EyebrowProps = {
+  children: ReactNode;
+  className?: string;
+  icon?: ReactNode;
+  as?: "p" | "h2";
+};
 
-export function Eyebrow({ children, className, icon }: EyebrowProps) {
+export function Eyebrow({ children, className, icon, as: Tag = "p" }: EyebrowProps) {
   return (
-    <p
+    <Tag
       className={cn(
         "flex items-center gap-3 text-xs font-medium uppercase leading-[1.2] tracking-[0.16em] text-foreground/70 [.section-ink_&]:text-muted-foreground",
         className,
@@ -15,7 +20,7 @@ export function Eyebrow({ children, className, icon }: EyebrowProps) {
       <span aria-hidden="true" className="h-0.5 w-6 shrink-0 bg-primary" />
       {icon}
       {children}
-    </p>
+    </Tag>
   );
 }
 

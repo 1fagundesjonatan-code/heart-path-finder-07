@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowRight, CheckCircle2 } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import type { VariantProps } from "class-variance-authority";
 import {
   Dialog,
@@ -12,15 +12,13 @@ import { WaitlistForm } from "@/features/waitlist/components/waitlist-form";
 import { isGroupUrlConfigured } from "@/features/waitlist/group-url";
 import { cn } from "@/lib/utils";
 import { cta, pendingRoutes, WAITLIST_URL, waitlistForm } from "../content";
-import { ctaIconSizes, ctaVariants } from "./cta-styles";
+import { CtaArrow } from "./cta-arrow";
+import { ctaVariants } from "./cta-styles";
 
 type Props = VariantProps<typeof ctaVariants> & {
   label?: string;
   className?: string;
 };
-
-const ARROW_CLASS =
-  "col-start-1 row-start-1 size-4 transition-transform duration-200 ease-out motion-reduce:transition-none";
 
 // Tela cheia no mobile (formulário com teclado), modal centralizado do sm em diante.
 const DIALOG_CLASS =
@@ -70,28 +68,7 @@ export function WaitlistCta({ label = cta.primary, className, size }: Props) {
       <DialogTrigger asChild>
         <button type="button" className={cn(ctaVariants({ size }), className)}>
           {label}
-          <span
-            aria-hidden="true"
-            className={cn(
-              "grid shrink-0 place-items-center overflow-hidden rounded-full bg-white/20 transition-[background-color,color] duration-200 group-hover:bg-white group-hover:text-[oklch(0.5_0.1_80)] motion-reduce:transition-none",
-              ctaIconSizes[size ?? "md"],
-            )}
-          >
-            <ArrowRight
-              strokeWidth={1.75}
-              className={cn(
-                ARROW_CLASS,
-                "group-hover:translate-x-6 motion-reduce:group-hover:translate-x-0",
-              )}
-            />
-            <ArrowRight
-              strokeWidth={1.75}
-              className={cn(
-                ARROW_CLASS,
-                "-translate-x-6 group-hover:translate-x-0 motion-reduce:translate-x-0 motion-reduce:hidden",
-              )}
-            />
-          </span>
+          <CtaArrow size={size} />
         </button>
       </DialogTrigger>
       <DialogContent className={DIALOG_CLASS}>

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { questions, types } from "@/data/enneagram";
+import { questions, scaleLetters, types } from "@/data/enneagram";
 import { cn } from "@/lib/utils";
 import type { ScreenId } from "../content";
 
@@ -18,7 +18,7 @@ function shortTypeName(type: number): string {
 const screenLabels: Record<ScreenId, string> = {
   result:
     "Tela de resultado do teste mostrando a distribuição de pontuação pelos nove tipos, com o Tipo 4 em destaque",
-  quiz: "Tela do teste com uma afirmação e a escala de resposta de 1 a 5",
+  quiz: "Tela do teste com uma afirmação e as opções de resposta de A a E",
   chat: "Prévia da conversa com o mentor de IA sobre adiar conversas difíceis",
   kanban: "Prévia do quadro de tarefas com as colunas A fazer, Fazendo e Feito",
   pomodoro: "Prévia do cronômetro de foco com 18 minutos restantes e a tarefa atual",
@@ -111,7 +111,7 @@ function QuizScreen() {
               value === 4 ? "border-foreground bg-foreground text-background" : "border-border",
             )}
           >
-            <span className="font-serif text-[13px]">{value}</span>
+            <span className="font-serif text-[13px]">{scaleLetters[value]}</span>
             <span className="h-px flex-1 bg-current/15" />
           </div>
         ))}

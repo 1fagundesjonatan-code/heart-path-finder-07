@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { scaleLabels, type Question } from "@/data/enneagram";
+import { scaleLabels, scaleLetters, type Question } from "@/data/enneagram";
+import type { AudioStatus } from "../hooks/use-question-audio";
+import { useQuizNotice } from "../hooks/use-quiz-notice";
+import { QuizProgress } from "./quiz-progress";
+import { VoiceControls } from "./voice-controls";
 
 type Props = {
   question: Question;
@@ -10,6 +14,12 @@ type Props = {
   onChoose: (value: number) => void;
   onBack: () => void;
   onForward: () => void;
+  voice: {
+    enabled: boolean;
+    status: AudioStatus;
+    onToggle: () => void;
+    onReplay: () => void;
+  };
 };
 
 const OPTIONS = [1, 2, 3, 4, 5] as const;
@@ -29,6 +39,7 @@ export function Quiz({
   onChoose,
   onBack,
   onForward,
+  voice,
 }: Props) {
   const cardRef = useRef<HTMLDivElement>(null);
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -36,6 +47,7 @@ export function Quiz({
   // Roving tabindex: só uma opção entra na ordem de Tab; as setas movem o foco dentro do grupo.
   const [focusable, setFocusable] = useState<number>(selected ?? 1);
   const progress = Math.round((answeredCount / total) * 100);
+  const notice = useQuizNotice(index, total);
 
   useEffect(() => {
     optionRefs.current[(selected ?? 1) - 1]?.focus({ preventScroll: true });
@@ -57,9 +69,12 @@ export function Quiz({
   // Atalhos de tecla única só valem com o foco dentro do grupo de opções (WCAG 2.1.4).
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (OPTIONS.some((v) => String(v) === event.key)) {
+    const chosen = OPTIONS.find(
+      (v) => scaleLetters[v] === event.key.toUpperCase() || String(v) === event.key,
+    );
+    if (chosen !== undefined) {
       event.preventDefault();
-      onChoose(Number(event.key));
+      onChoose(chosen);
       return;
     }
     const focusedIndex = optionRefs.current.findIndex((el) => el === document.activeElement);
@@ -78,26 +93,26 @@ export function Quiz({
 
   return (
     <section aria-label="Teste" className="mx-auto max-w-3xl px-6 py-12 md:py-20">
-      <div className="mb-12">
+      <QuizProgress answeredCount={answeredCount} total={total} />
+      <div
+        aria-live="polite"
+        className="pointer-events-none fixed inset-x-0 top-4 z-40 flex justify-center px-4"
+      >
+        {notice && (
+          <p className="hero-in max-w-md rounded-full bg-foreground px-5 py-2.5 text-center text-sm leading-snug text-background shadow-[0_8px_24px_-12px_oklch(0.14_0_0/40%)]">
+            {notice}
+          </p>
+        )}
+      </div>
+      <div className="mb-10">
         <div className="flex items-center justify-between text-[11px] uppercase tracking-[0.2em] text-muted-foreground">
-          <span>
-            Pergunta {index + 1} <span className="text-foreground/50">/ {total}</span>
+          <span className="flex items-center gap-1">
+            <span>
+              Pergunta {index + 1} <span className="text-foreground/50">/ {total}</span>
+            </span>
+            <VoiceControls {...voice} />
           </span>
           <span>{progress}% concluído</span>
-        </div>
-        <div
-          role="progressbar"
-          aria-label="Progresso do teste"
-          aria-valuemin={0}
-          aria-valuemax={total}
-          aria-valuenow={answeredCount}
-          aria-valuetext={`${answeredCount} de ${total} afirmações respondidas`}
-          className="mt-3 h-px w-full overflow-hidden bg-border"
-        >
-          <div
-            className="h-full bg-primary transition-[width] duration-500 ease-out motion-reduce:transition-none"
-            style={{ width: `${progress}%` }}
-          />
         </div>
       </div>
 
@@ -132,6 +147,7 @@ export function Quiz({
                 type="button"
                 role="radio"
                 aria-checked={active}
+                aria-label={`${scaleLetters[value]}, ${scaleLabels[value]}`}
                 tabIndex={value === focusable ? 0 : -1}
                 onFocus={() => setFocusable(value)}
                 onClick={() => onChoose(value)}
@@ -144,7 +160,7 @@ export function Quiz({
                 ].join(" ")}
               >
                 <span className={["font-serif text-2xl", active ? "" : "text-primary"].join(" ")}>
-                  {value}
+                  {scaleLetters[value]}
                 </span>
                 <span
                   className={[
@@ -160,7 +176,7 @@ export function Quiz({
         </div>
 
         <p className="mt-8 hidden text-xs uppercase tracking-[0.18em] text-muted-foreground md:block">
-          Dica: com o foco nas opções, use as teclas 1–5 e as setas
+          Dica: com o foco nas opções, use as teclas A–E e as setas
         </p>
       </div>
 
