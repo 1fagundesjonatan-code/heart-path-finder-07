@@ -6,6 +6,15 @@ export const scaleLabels: Record<number, string> = {
   5: "Me identifico totalmente",
 };
 
+// Apresentação das opções: A=1 … E=5. Os valores gravados e a pontuação continuam numéricos.
+export const scaleLetters: Record<number, string> = {
+  1: "A",
+  2: "B",
+  3: "C",
+  4: "D",
+  5: "E",
+};
+
 export type Question = {
   id: number;
   type: number;

@@ -16,7 +16,7 @@ export const Route = createFileRoute("/eneagrama")({
       {
         property: "og:description",
         content:
-          "162 afirmações em escala de 1 a 5 para mapear seu tipo, asas e direções de estresse e segurança.",
+          "162 afirmações com 5 opções de resposta, de A a E, para mapear seu tipo, asas e direções de estresse e segurança.",
       },
     ],
   }),
