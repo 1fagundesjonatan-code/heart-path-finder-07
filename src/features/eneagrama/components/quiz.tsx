@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { scaleLabels, scaleLetters, type Question } from "@/data/enneagram";
 import type { AudioStatus } from "../hooks/use-question-audio";
+import { useQuizNotice } from "../hooks/use-quiz-notice";
+import { QuizProgress } from "./quiz-progress";
 import { VoiceControls } from "./voice-controls";
 
 type Props = {
@@ -45,6 +47,7 @@ export function Quiz({
   // Roving tabindex: só uma opção entra na ordem de Tab; as setas movem o foco dentro do grupo.
   const [focusable, setFocusable] = useState<number>(selected ?? 1);
   const progress = Math.round((answeredCount / total) * 100);
+  const notice = useQuizNotice(index, total);
 
   useEffect(() => {
     optionRefs.current[(selected ?? 1) - 1]?.focus({ preventScroll: true });
@@ -90,7 +93,18 @@ export function Quiz({
 
   return (
     <section aria-label="Teste" className="mx-auto max-w-3xl px-6 py-12 md:py-20">
-      <div className="mb-12">
+      <QuizProgress answeredCount={answeredCount} total={total} />
+      <div
+        aria-live="polite"
+        className="pointer-events-none fixed inset-x-0 top-4 z-40 flex justify-center px-4"
+      >
+        {notice && (
+          <p className="hero-in max-w-md rounded-full bg-foreground px-5 py-2.5 text-center text-sm leading-snug text-background shadow-[0_8px_24px_-12px_oklch(0.14_0_0/40%)]">
+            {notice}
+          </p>
+        )}
+      </div>
+      <div className="mb-10">
         <div className="flex items-center justify-between text-[11px] uppercase tracking-[0.2em] text-muted-foreground">
           <span className="flex items-center gap-1">
             <span>
@@ -99,20 +113,6 @@ export function Quiz({
             <VoiceControls {...voice} />
           </span>
           <span>{progress}% concluído</span>
-        </div>
-        <div
-          role="progressbar"
-          aria-label="Progresso do teste"
-          aria-valuemin={0}
-          aria-valuemax={total}
-          aria-valuenow={answeredCount}
-          aria-valuetext={`${answeredCount} de ${total} afirmações respondidas`}
-          className="mt-3 h-px w-full overflow-hidden bg-border"
-        >
-          <div
-            className="h-full bg-primary transition-[width] duration-500 ease-out motion-reduce:transition-none"
-            style={{ width: `${progress}%` }}
-          />
         </div>
       </div>
 
