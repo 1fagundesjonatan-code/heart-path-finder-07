@@ -208,7 +208,7 @@ export const ADMIN_MODULES: readonly AdminModule[] = [
     icon: Brain,
     description: "Mentor pessoal com memória em camadas, controlada pelo usuário.",
     phase: 3,
-    status: "Planejado",
+    status: "Em desenvolvimento",
     roles: ALL_STAFF,
     dependencies: ["The Self AI (Fase 2)", "Embeddings", "Validação jurídica (dados sensíveis)"],
     delivery:
