@@ -37,3 +37,6 @@ dist-ssr
 # Supabase CLI cache
 supabase/.temp/
 .claude/worktrees/
+
+# Gerado pelo build
+.wrangler/

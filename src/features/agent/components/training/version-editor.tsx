@@ -15,17 +15,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { isAuthError } from "@/features/auth/error-codes";
-import { CHAT_MODEL_IDS } from "@/integrations/ai/models";
+import { TEXT_MODEL_LABELS, type TextModelId } from "@/integrations/ai/models";
 import { buildInstructions } from "../../domain/build-instructions";
 import { SAFETY_FLOOR } from "../../domain/safety-floor";
 import {
@@ -203,25 +196,18 @@ export function VersionEditor({
         </div>
         <div className="space-y-2">
           <Label htmlFor={ids.model}>Modelo</Label>
-          <Select
-            value={form.model}
-            disabled={!isDraft}
-            onValueChange={(model) => setForm({ ...form, model })}
-          >
-            <SelectTrigger id={ids.model}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {CHAT_MODEL_IDS.map((id) => (
-                <SelectItem key={id} value={id}>
-                  {id}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Input
+            id={ids.model}
+            readOnly
+            value={TEXT_MODEL_LABELS[version.model as TextModelId] ?? version.model}
+            aria-describedby={`${ids.model}-hint`}
+          />
+          <p id={`${ids.model}-hint`} className="text-xs text-muted-foreground">
+            Modelo único de todo o texto do agente (somente leitura).
+          </p>
         </div>
         <div className="space-y-2">
-          <Label htmlFor={ids.tokens}>Máximo de tokens na resposta</Label>
+          <Label htmlFor={ids.tokens}>Limite total de saída (inclui o raciocínio do modelo)</Label>
           <Input
             id={ids.tokens}
             type="number"

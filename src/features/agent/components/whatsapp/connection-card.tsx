@@ -138,7 +138,7 @@ export function ConnectionCard({ isAdmin }: Props) {
             Conexão com o WhatsApp
           </h2>
           <p className="text-sm text-muted-foreground">
-            Número oficial do instituto, ligado pela API da Meta.
+            Número oficial do The Self Map, ligado pela API da Meta.
           </p>
         </div>
         {statusQuery.isSuccess && <Badge variant={badge.variant}>{badge.label}</Badge>}

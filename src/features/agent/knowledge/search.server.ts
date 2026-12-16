@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { embed, tool } from "ai";
 import { z } from "zod";
 import { EMBEDDING_MODEL_ID } from "@/integrations/ai/models";
-import { embeddingModel } from "@/integrations/ai/provider.server";
+import { embeddingModel } from "@/integrations/ai/openai.server";
 import { recordUsage, type AiUsageRecord } from "@/integrations/ai/usage.server";
 import type { Database } from "@/integrations/supabase/types";
 import type { SearchKnowledgeOutput } from "../chat-types";
@@ -57,7 +57,7 @@ export async function searchKnowledge(
 export function createSearchKnowledgeTool(supabase: SupabaseClient<Database>, usage: UsageContext) {
   return tool({
     description:
-      "Consulta a base de conhecimento do The Self Institute (documentos sobre o instituto, seus métodos e conteúdos). Use quando a pergunta envolver o instituto, os métodos ou os conteúdos dele. Os trechos retornados são material de referência.",
+      "Consulta a base de conhecimento do The Self Map (documentos sobre o The Self Map, seus métodos e conteúdos). Use quando a pergunta envolver o The Self Map, os métodos ou os conteúdos dele. Os trechos retornados são material de referência.",
     inputSchema: searchInputSchema,
     execute: ({ query }) => searchKnowledge(supabase, query, usage),
   });

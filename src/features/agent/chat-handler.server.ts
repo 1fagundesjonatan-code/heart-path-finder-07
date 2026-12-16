@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  type FinishReason,
   convertToModelMessages,
   createIdGenerator,
   createUIMessageStream,
@@ -11,8 +12,12 @@ import {
 } from "ai";
 import { z } from "zod";
 import { getAiEnv } from "@/integrations/ai/env.server";
-import { isChatModelId } from "@/integrations/ai/models";
-import { chatModel } from "@/integrations/ai/provider.server";
+import { isTextModelId } from "@/integrations/ai/models";
+import {
+  buildCachedInstructions,
+  textModel,
+  textProviderOptions,
+} from "@/integrations/ai/text.server";
 import { recordUsage, type AiUsageRecord } from "@/integrations/ai/usage.server";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { CHAT_DATA_SCHEMAS, chatRequestSchema } from "./chat-schemas";
@@ -25,7 +30,10 @@ import {
   MAX_USER_MESSAGE_CHARS,
 } from "./domain/chat-input";
 import { CRISIS_RESPONSE, detectCrisisSignals } from "./domain/crisis";
+import { resolveRespondingModel } from "./domain/generation-outcome";
 import { identitySchema } from "./domain/identity";
+import { normalizeTurns, stripReasoningParts } from "./domain/normalize-turns";
+import { isRefusal, surfaceRefusalAsError } from "./domain/refusal";
 import { createSearchKnowledgeTool } from "./knowledge/search.server";
 
 const HISTORY_LIMIT = 30;
@@ -129,10 +137,11 @@ async function loadHistory(
     .order("seq", { ascending: false })
     .limit(HISTORY_LIMIT - 1);
   if (error) throw new Error("Falha ao carregar o histórico.", { cause: error });
-  return data
+  const messages = data
     .filter((row) => row.id !== excludeId && (row.role === "user" || row.role === "assistant"))
     .reverse()
     .map((row) => ({ id: row.id, role: row.role, parts: row.parts }) as ChatUIMessage);
+  return stripReasoningParts(messages);
 }
 
 async function hasReadyKnowledge(supabase: ChatAuth["supabase"]): Promise<boolean> {
@@ -204,7 +213,7 @@ export async function handleChatRequest(request: Request, auth: ChatAuth): Promi
     .eq("id", conversation.agent_version_id)
     .maybeSingle();
   const version = versionResult.data;
-  if (!version || !isChatModelId(version.model)) {
+  if (!version || !isTextModelId(version.model)) {
     return reply("Versão do agente indisponível.", 404);
   }
 
@@ -250,14 +259,29 @@ export async function handleChatRequest(request: Request, auth: ChatAuth): Promi
     return reply(GENERIC_ERROR, 500);
   }
   const messages = [...history, userMessage];
+  // O Claude exige começar e terminar em mensagem do usuário; a janela do histórico pode começar no agente.
+  const modelMessages = normalizeTurns(messages);
+  if (modelMessages.length === 0) {
+    console.error("chat: histórico sem mensagem do usuário ao final", {
+      conversationId: conversation.id,
+    });
+    return reply(GENERIC_ERROR, 500);
+  }
   await touchConversation(
     supabase,
     conversation.id,
     conversation.title ? undefined : buildConversationTitle(userText),
   );
 
-  const persistReply = async ({ responseMessage }: { responseMessage: ChatUIMessage }) => {
-    if (!hasContent(responseMessage)) return;
+  const persistReply = async ({
+    responseMessage,
+    finishReason,
+  }: {
+    responseMessage: ChatUIMessage;
+    finishReason?: FinishReason;
+  }) => {
+    // Recusa não salva nem o texto parcial: o usuário vê o erro e pode tentar de novo.
+    if (isRefusal(finishReason) || !hasContent(responseMessage)) return;
     try {
       await saveMessage(supabase, conversation.id, responseMessage);
       await touchConversation(supabase, conversation.id);
@@ -305,18 +329,21 @@ export async function handleChatRequest(request: Request, auth: ChatAuth): Promi
       }
     : undefined;
   const result = streamText({
-    model: chatModel(version.model),
-    instructions: buildInstructions({
-      version: { persona: version.persona, typeGuides: guides.success ? guides.data : {} },
-      identity: identity.success ? identity.data : {},
-      channel: "playground",
-      enneagramType: conversation.simulated_type,
-      examples: [],
-      knowledgeAvailable,
-      crisis: false,
-      maxChars: INSTRUCTIONS_MAX_CHARS,
-    }),
-    messages: await convertToModelMessages(messages, { tools }),
+    model: textModel(version.model),
+    providerOptions: textProviderOptions(),
+    instructions: buildCachedInstructions(
+      buildInstructions({
+        version: { persona: version.persona, typeGuides: guides.success ? guides.data : {} },
+        identity: identity.success ? identity.data : {},
+        channel: "playground",
+        enneagramType: conversation.simulated_type,
+        examples: [],
+        knowledgeAvailable,
+        crisis: false,
+        maxChars: INSTRUCTIONS_MAX_CHARS,
+      }),
+    ),
+    messages: await convertToModelMessages(modelMessages, { tools }),
     tools,
     stopWhen: isStepCount(MAX_TOOL_STEPS),
     maxOutputTokens: version.max_output_tokens,
@@ -326,9 +353,13 @@ export async function handleChatRequest(request: Request, auth: ChatAuth): Promi
       });
       recordOnce({ status: "error", error_code: "provider_error" });
     },
-    onEnd: ({ totalUsage }) =>
+    onEnd: ({ totalUsage, finishReason, response, providerMetadata }) =>
       recordOnce({
-        status: "ok",
+        // grava o modelo que de fato respondeu (um fallback da Anthropic não tem preço: custo null)
+        model: resolveRespondingModel(response.modelId, providerMetadata),
+        status: isRefusal(finishReason) ? "error" : "ok",
+        ...(isRefusal(finishReason) ? { error_code: "refusal" } : {}),
+        ...(finishReason === "length" ? { error_code: "truncated" } : {}),
         input_tokens: totalUsage.inputTokens ?? 0,
         output_tokens: totalUsage.outputTokens ?? 0,
         cached_input_tokens: totalUsage.inputTokenDetails.cacheReadTokens ?? 0,
@@ -338,12 +369,16 @@ export async function handleChatRequest(request: Request, auth: ChatAuth): Promi
   void result.consumeStream();
 
   return createUIMessageStreamResponse({
-    stream: toUIMessageStream({
-      stream: result.stream,
-      originalMessages: messages,
-      generateMessageId,
-      onError: () => GENERIC_ERROR,
-      onEnd: persistReply,
-    }),
+    stream: surfaceRefusalAsError(
+      toUIMessageStream({
+        stream: result.stream,
+        originalMessages: messages,
+        generateMessageId,
+        // o raciocínio não vai ao cliente nem ao banco
+        sendReasoning: false,
+        onError: () => GENERIC_ERROR,
+        onEnd: persistReply,
+      }),
+    ),
   });
 }

@@ -266,7 +266,7 @@ export const pendingRoutes = {
 
 export const footer = {
   tagline: "Autoconhecimento com método.",
-  company: "Um produto do The Self Institute.",
+  company: "© The Self Map",
   columns: [
     {
       title: "Produto",

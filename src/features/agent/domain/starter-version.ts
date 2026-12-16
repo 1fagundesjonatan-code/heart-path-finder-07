@@ -1,4 +1,4 @@
-import { CHAT_MODEL_IDS } from "@/integrations/ai/models";
+import { DEFAULT_TEXT_MODEL_ID } from "@/integrations/ai/models";
 
 // Rascunho inicial para a primeira versão. Texto final depende da aprovação da Samira e do Jonatan (D-7).
 export const STARTER_PERSONA = [
@@ -7,5 +7,6 @@ export const STARTER_PERSONA = [
   "Quando faltar informação, pergunte antes de supor. Quando a pessoa pedir algo fora do tema, diga com gentileza que não pode ajudar e volte ao autoconhecimento.",
 ].join("\n\n");
 
-export const STARTER_MODEL = CHAT_MODEL_IDS[0];
-export const STARTER_MAX_OUTPUT_TOKENS = 800;
+export const STARTER_MODEL = DEFAULT_TEXT_MODEL_ID;
+/** Inclui o raciocínio do modelo. */
+export const STARTER_MAX_OUTPUT_TOKENS = 4_000;

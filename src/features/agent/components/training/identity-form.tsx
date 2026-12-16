@@ -50,7 +50,7 @@ const FIELDS: readonly {
     name: "employer",
     label: "Para quem trabalha",
     help: "A organização que o agente representa.",
-    placeholder: "Ex.: The Self Institute",
+    placeholder: "Ex.: The Self Map",
   },
   {
     name: "role",

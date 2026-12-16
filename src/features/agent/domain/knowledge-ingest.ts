@@ -64,6 +64,7 @@ export const INGEST_MESSAGES = {
   unreadableVideo: "Não foi possível ler o vídeo. Verifique se o arquivo não está corrompido.",
   videoTooLong: `O áudio do vídeo passa de ${(MAX_AUDIO_PARTS * AUDIO_SEGMENT_SECONDS) / 3600} horas. Divida em partes menores.`,
   unreadableImage: "Não foi possível ler a imagem. Verifique se o arquivo não está corrompido.",
+  imageRefused: "O modelo não pôde analisar esta imagem. Tente outra.",
   noImageContent: "Não foi possível extrair texto ou descrição da imagem.",
   unsupportedSource: "Este tipo de fonte ainda não é processado.",
   generic: "Não foi possível processar o documento. Tente reprocessar.",

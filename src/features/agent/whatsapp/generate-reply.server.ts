@@ -1,15 +1,25 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { generateText, isStepCount } from "ai";
 import { z } from "zod";
-import { isChatModelId } from "@/integrations/ai/models";
-import { chatModel } from "@/integrations/ai/provider.server";
+import { isTextModelId } from "@/integrations/ai/models";
+import {
+  buildCachedInstructions,
+  textModel,
+  textProviderOptions,
+} from "@/integrations/ai/text.server";
 import { recordUsage } from "@/integrations/ai/usage.server";
 import type { Database } from "@/integrations/supabase/types";
 import { buildInstructions } from "../domain/build-instructions";
+import {
+  classifyGeneration,
+  providerErrorCode,
+  resolveRespondingModel,
+  toSafeCause,
+} from "../domain/generation-outcome";
 import { identitySchema } from "../domain/identity";
 import { createSearchKnowledgeTool } from "../knowledge/search.server";
 import type { LeadToolsFactory } from "./lead-tools-port";
-import type { ReplyDeps } from "./reply.server";
+import type { GenerateResult, ReplyDeps } from "./reply.server";
 
 const MAX_TOOL_STEPS = 8;
 const INSTRUCTIONS_MAX_CHARS = 32_000;
@@ -41,19 +51,19 @@ export function createReplyGenerator(
       .eq("status", "active")
       .maybeSingle();
     if (error) throw new Error("Falha ao carregar a versão ativa do agente", { cause: error });
-    if (!version) return null;
-    if (!isChatModelId(version.model)) throw new Error("Modelo da versão ativa não suportado");
+    if (!version) return { kind: "no_active_version" };
+    if (!isTextModelId(version.model)) throw new Error("Modelo da versão ativa não suportado");
 
     const usageBase = {
       agent_version_id: version.id,
       whatsapp_conversation_id: conversationId,
       feature: "whatsapp",
-      model: version.model,
     };
     const guides = typeGuidesSchema.safeParse(version.type_guides);
     const identity = identitySchema.safeParse(version.identity);
     const knowledgeAvailable = version.knowledge_enabled && (await hasReadyKnowledge(admin));
     const leadBundle = leadTools ? await leadTools({ conversationId, lead }) : null;
+    const leadFlow = leadBundle?.instructions?.trim() ?? "";
     const tools = {
       ...(knowledgeAvailable
         ? { searchKnowledge: createSearchKnowledgeTool(admin, { agent_version_id: version.id }) }
@@ -62,44 +72,69 @@ export function createReplyGenerator(
     };
 
     const startedAt = Date.now();
+    let result: Awaited<ReturnType<typeof generateText>>;
     try {
-      const result = await generateText({
-        model: chatModel(version.model),
+      result = await generateText({
+        model: textModel(version.model),
+        providerOptions: textProviderOptions(),
         abortSignal: AbortSignal.timeout(GENERATION_TIMEOUT_MS),
-        instructions: buildInstructions({
-          version: { persona: version.persona, typeGuides: guides.success ? guides.data : {} },
-          identity: identity.success ? identity.data : {},
-          channel: "whatsapp",
-          enneagramType: null,
-          examples: [],
-          knowledgeAvailable,
-          leadFlow: leadBundle?.instructions,
-          crisis: false,
-          maxChars: INSTRUCTIONS_MAX_CHARS,
-        }),
+        // Persona, identidade e piso (estáveis) primeiro, com ponto de cache; o roteiro do lead,
+        // que muda por contato e etapa, vem depois para não invalidar o prefixo.
+        instructions: buildCachedInstructions(
+          buildInstructions({
+            version: { persona: version.persona, typeGuides: guides.success ? guides.data : {} },
+            identity: identity.success ? identity.data : {},
+            channel: "whatsapp",
+            enneagramType: null,
+            examples: [],
+            knowledgeAvailable,
+            crisis: false,
+            maxChars: INSTRUCTIONS_MAX_CHARS - leadFlow.length,
+          }),
+          leadFlow,
+        ),
         messages: turns,
         tools: Object.keys(tools).length > 0 ? tools : undefined,
         stopWhen: isStepCount(MAX_TOOL_STEPS),
         maxOutputTokens: version.max_output_tokens,
       });
-      await recordUsage({
-        ...usageBase,
-        status: "ok",
-        input_tokens: result.totalUsage.inputTokens ?? 0,
-        output_tokens: result.totalUsage.outputTokens ?? 0,
-        cached_input_tokens: result.totalUsage.inputTokenDetails.cacheReadTokens ?? 0,
-        latency_ms: Date.now() - startedAt,
-      });
-      return result.text;
     } catch (cause) {
       await recordUsage({
         ...usageBase,
+        model: version.model,
         status: "error",
-        error_code: "provider_error",
+        error_code: providerErrorCode(cause),
         latency_ms: Date.now() - startedAt,
       });
-      throw new Error("Falha ao gerar a resposta do WhatsApp", { cause });
+      // cause reduzida: o APICallError traz o prompt e a mensagem do cliente, e o Inngest persiste a cause
+      throw new Error("Falha ao gerar a resposta do WhatsApp", { cause: toSafeCause(cause) });
     }
+
+    const outcome = classifyGeneration(result);
+    const failed = outcome.kind !== "text";
+    await recordUsage({
+      ...usageBase,
+      // o modelo que de fato respondeu; um fallback da Anthropic não tem preço (custo null)
+      model: resolveRespondingModel(result.response.modelId, result.providerMetadata),
+      status: failed ? "error" : "ok",
+      ...(outcome.kind === "refused" ? { error_code: "refusal" } : {}),
+      ...(outcome.kind === "empty"
+        ? { error_code: outcome.truncated ? "truncated" : "empty" }
+        : {}),
+      ...(outcome.kind === "text" && outcome.truncated ? { error_code: "truncated" } : {}),
+      input_tokens: result.totalUsage.inputTokens ?? 0,
+      output_tokens: result.totalUsage.outputTokens ?? 0,
+      cached_input_tokens: result.totalUsage.inputTokenDetails.cacheReadTokens ?? 0,
+      latency_ms: Date.now() - startedAt,
+    });
+
+    if (outcome.kind === "refused") return { kind: "refused" };
+    if (outcome.kind === "empty") {
+      // Raciocínio que consome o limite de saída se repete no retry (e custa Opus de novo): terminal.
+      if (outcome.truncated) return { kind: "no_response" };
+      throw new Error("O modelo devolveu resposta vazia");
+    }
+    return { kind: "text", text: outcome.text };
   };
 }
 

@@ -20,8 +20,8 @@ function buildPdf(text: string): Uint8Array {
 
 describe("extractPdfText", () => {
   test("extrai o texto selecionável", async () => {
-    const text = await extractPdfText(buildPdf("Eneagrama do instituto"));
-    expect(text).toContain("Eneagrama do instituto");
+    const text = await extractPdfText(buildPdf("Eneagrama do The Self Map"));
+    expect(text).toContain("Eneagrama do The Self Map");
   });
 
   test("PDF sem texto devolve vazio (escaneado)", async () => {

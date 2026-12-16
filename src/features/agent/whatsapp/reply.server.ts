@@ -1,8 +1,15 @@
 import { dailyWindowStart } from "../domain/chat-input";
 import { CRISIS_RESPONSE, detectCrisisSignals } from "../domain/crisis";
-import { getLeadStageSkipReason, getSkipReason, type SkipReason } from "../domain/whatsapp/gate";
+import { normalizeTurns } from "../domain/normalize-turns";
+import {
+  getLeadStageSkipReason,
+  getSkipReason,
+  pauseUntilAfterAiHandoff,
+  type SkipReason,
+} from "../domain/whatsapp/gate";
 import {
   AI_NOTICE,
+  HANDOFF_NOTICE,
   OPT_IN_CONFIRMATION,
   OPT_OUT_CONFIRMATION,
   UNSUPPORTED_MEDIA_NOTICE,
@@ -17,16 +24,23 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type ChatTurn = { role: "user" | "assistant"; content: string };
 
+/** Resultado da geração: texto cru (markdown), recusa do modelo ou ausência de versão ativa. */
+export type GenerateResult =
+  | { kind: "text"; text: string }
+  | { kind: "refused" }
+  /** O limite de saída acabou no raciocínio, sem texto: sem retry, o cliente recebe aviso. */
+  | { kind: "no_response" }
+  | { kind: "no_active_version" };
+
 export type ReplyDeps = {
   store: WhatsappStore;
   graph: Pick<GraphClient, "sendText" | "markReadWithTyping">;
   decryptToken: (ciphertext: string) => string;
-  /** Texto cru do modelo (markdown), ou null se não há versão ativa do agente. */
   generate: (input: {
     conversationId: string;
     turns: ChatTurn[];
     lead: LeadRecord;
-  }) => Promise<string | null>;
+  }) => Promise<GenerateResult>;
   recordCrisis: (conversationId: string) => Promise<void>;
   dailyLimit: number;
   now?: () => Date;
@@ -36,7 +50,13 @@ export type ReplyOutcome =
   | { kind: "replied" }
   | {
       kind: "skipped";
-      reason: SkipReason | "interrupted" | "no_active_version" | "unsupported_media";
+      reason:
+        | SkipReason
+        | "interrupted"
+        | "no_active_version"
+        | "unsupported_media"
+        | "handed_to_human"
+        | "handed_to_human_notice_failed";
     }
   | { kind: "ignored"; reason: "not_found" | "already_handled" };
 
@@ -46,7 +66,7 @@ function errorCodeOf(error: unknown): string {
   return error instanceof GraphApiError && error.code !== null ? String(error.code) : "send_failed";
 }
 
-async function runCrisisSideEffect(label: string, effect: () => Promise<void>): Promise<void> {
+async function runSideEffect(label: string, effect: () => Promise<void>): Promise<void> {
   try {
     await effect();
   } catch (error) {
@@ -68,7 +88,7 @@ function toTurns(messages: StoredMessage[]): ChatTurn[] {
  * Falha na primeira parte e transitória: relança para o Inngest tentar de novo (nada foi enviado).
  * Depois que algo saiu, nunca relança, para não duplicar mensagem.
  */
-async function sendTexts({ deps, ctx, now, token }: Run, bodies: string[]): Promise<void> {
+async function sendTexts({ deps, ctx, now, token }: Run, bodies: string[]): Promise<number> {
   const { store, graph } = deps;
   const rows = await store.insertPendingOutbound(ctx.conversation.id, bodies);
   const { contact, connection } = ctx;
@@ -97,6 +117,7 @@ async function sendTexts({ deps, ctx, now, token }: Run, bodies: string[]): Prom
   if (sent > 0) {
     await store.touchConversation({ contactId: contact.id, at: now.toISOString(), inbound: false });
   }
+  return sent;
 }
 
 /** O indicador "Mentor respondendo" é cosmético: falhar aqui nunca impede (nem esconde) a resposta. */
@@ -126,6 +147,47 @@ async function skip(
 }
 
 /**
+ * O Mentor IA não conseguiu responder: avisa o cliente e passa a conversa para a equipe.
+ * Pausa e atenção vêm antes do envio e nunca o bloqueiam. Se o envio falhar de forma transitória
+ * (nada saiu), a pausa é desfeita para o retry não cair no gate "paused" e perder o aviso.
+ */
+async function handOffToHuman(run: Run): Promise<ReplyOutcome> {
+  const { store } = run.deps;
+  const { conversation, lead } = run.ctx;
+  await runSideEffect("pausa da passagem para humano", () =>
+    store.pauseAgent(conversation.id, pauseUntilAfterAiHandoff(run.now)),
+  );
+  await runSideEffect("atenção da passagem para humano", () =>
+    store.setLeadAttention(lead.id, "ai_handoff"),
+  );
+  let sent: number;
+  try {
+    sent = await sendTexts(run, [HANDOFF_NOTICE]);
+  } catch (error) {
+    try {
+      await store.pauseAgent(conversation.id, run.now);
+    } catch (undoError) {
+      // O retry vai cair em "paused" e o aviso se perde: precisa de alarme.
+      console.error(
+        "whatsapp reply: desfazer a pausa da passagem para humano falhou, aviso pode se perder",
+        {
+          name: undoError instanceof Error ? undoError.name : "unknown",
+        },
+      );
+    }
+    throw error;
+  }
+  await store.markInbound(run.ctx.message.id, "read");
+  if (sent === 0) {
+    console.error("whatsapp reply: aviso de passagem para humano não foi entregue", {
+      conversationId: conversation.id,
+    });
+    return { kind: "skipped", reason: "handed_to_human_notice_failed" };
+  }
+  return { kind: "skipped", reason: "handed_to_human" };
+}
+
+/**
  * Processa uma mensagem recebida. Idempotente: só age sobre status 'received' e, se achar saída
  * 'pending' órfã (tentativa anterior morreu no meio do envio), NÃO reenvia (R-W10).
  * O Inngest garante uma execução por conversa por vez (concurrency 1), então 'pending' órfã é segura de varrer.
@@ -148,6 +210,9 @@ export async function processInboundMessage(
 
   const text = ctx.message.body ?? "";
   const isCrisis = detectCrisisSignals(text);
+  // Crise e opt-out/opt-in passam por cima da pausa (handoff, eco, manual) e da etapa do lead.
+  // Não despausam o agente: as mensagens comuns seguintes continuam em "paused".
+  const bypassesPause = isCrisis || isOptOut(text) || (ctx.contact.optedOut && isOptIn(text));
   const repliesToday = await store.countAgentMessagesSince(
     ctx.conversation.id,
     dailyWindowStart(now),
@@ -158,7 +223,10 @@ export async function processInboundMessage(
     agentEnabled: ctx.connection.agentEnabled,
     allowlist: ctx.connection.allowlist,
     contactPhone: ctx.contact.phone,
-    pausedUntil: ctx.conversation.pausedUntil ? new Date(ctx.conversation.pausedUntil) : null,
+    pausedUntil:
+      ctx.conversation.pausedUntil && !bypassesPause
+        ? new Date(ctx.conversation.pausedUntil)
+        : null,
     // "voltar" precisa passar pelo gate mesmo com o contato em opt-out
     optedOut: ctx.contact.optedOut && !isOptIn(text),
     lastInboundAt: ctx.conversation.lastInboundAt,
@@ -169,9 +237,8 @@ export async function processInboundMessage(
   });
   if (reason) return skip(run, reason);
 
-  // Crise e opt-out/opt-in passam por cima da etapa do lead; o resto respeita o silêncio do agente.
-  const bypassesLeadStage = isCrisis || isOptOut(text) || (ctx.contact.optedOut && isOptIn(text));
-  const leadReason = bypassesLeadStage ? null : getLeadStageSkipReason(ctx.lead.stage);
+  // O resto respeita o silêncio do agente na etapa do lead.
+  const leadReason = bypassesPause ? null : getLeadStageSkipReason(ctx.lead.stage);
   if (leadReason) return skip(run, leadReason);
 
   run.token = deps.decryptToken(ctx.connection.tokenCiphertext);
@@ -216,9 +283,9 @@ export async function processInboundMessage(
 
   if (isCrisis) {
     // Registro e alerta vêm antes do envio (sobrevivem a retries esgotados) e nunca bloqueiam a resposta de crise.
-    await runCrisisSideEffect("registro de crise", () => deps.recordCrisis(ctx.conversation.id));
+    await runSideEffect("registro de crise", () => deps.recordCrisis(ctx.conversation.id));
     if (ctx.lead.stage === "handed_off" || ctx.lead.stage === "in_care") {
-      await runCrisisSideEffect("alerta de crise no lead", () =>
+      await runSideEffect("alerta de crise no lead", () =>
         store.setLeadAttention(ctx.lead.id, "crisis"),
       );
     }
@@ -228,14 +295,22 @@ export async function processInboundMessage(
   await setReplyingIndicator(run, true);
   try {
     const history = await store.listRecentMessages(ctx.conversation.id, HISTORY_LIMIT);
+    // O Claude exige começar e terminar em mensagem do cliente. O aviso de IA acabou de ser
+    // gravado depois da mensagem (id maior), então ela é a última; a janela pode começar no agente.
+    const turns = normalizeTurns(toTurns(history.filter((m) => m.id <= ctx.message.id)));
+    if (turns.length === 0) throw new Error("Histórico sem mensagem do cliente ao final");
     const generated = await deps.generate({
       conversationId: ctx.conversation.id,
-      turns: toTurns(history),
+      turns,
       lead: ctx.lead,
     });
-    if (generated === null) return await skip(run, "no_active_version");
+    if (generated.kind === "no_active_version") return await skip(run, "no_active_version");
+    // Recusa e limite de saída esgotado: sem retry (repetir a entrada seria gasto sem ganho).
+    if (generated.kind === "refused" || generated.kind === "no_response") {
+      return await handOffToHuman(run);
+    }
 
-    const parts = splitForWhatsApp(formatForWhatsApp(generated));
+    const parts = splitForWhatsApp(formatForWhatsApp(generated.text));
     if (parts.length === 0) throw new Error("O modelo devolveu resposta vazia");
     return await replyAndFinish(run, parts);
   } finally {

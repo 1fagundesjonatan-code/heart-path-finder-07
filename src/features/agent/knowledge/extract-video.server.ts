@@ -2,8 +2,7 @@ import { spawn } from "node:child_process";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { transcribe } from "ai";
-import { transcriptionModel } from "@/integrations/ai/provider.server";
+import { transcribeAudio } from "@/integrations/ai/transcribe.server";
 import { IngestError, INGEST_MESSAGES } from "../domain/knowledge-ingest";
 import {
   AUDIO_PART_EXTENSION,
@@ -94,11 +93,6 @@ export async function extractAudioParts(video: Uint8Array): Promise<AudioPart[]>
 }
 
 export async function transcribeAudioPart(bytes: Uint8Array): Promise<string> {
-  const { text } = await transcribe({
-    model: transcriptionModel(),
-    audio: bytes,
-    abortSignal: AbortSignal.timeout(TRANSCRIBE_TIMEOUT_MS),
-    providerOptions: { openai: { languages: ["pt"] } },
-  });
+  const { text } = await transcribeAudio(bytes, { timeoutMs: TRANSCRIBE_TIMEOUT_MS });
   return text;
 }

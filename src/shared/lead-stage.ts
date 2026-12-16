@@ -21,6 +21,7 @@ export const ATTENTION_REASONS = [
   "no_professional_available",
   "professional_no_reply",
   "crisis",
+  "ai_handoff",
 ] as const;
 export type AttentionReason = (typeof ATTENTION_REASONS)[number];
 

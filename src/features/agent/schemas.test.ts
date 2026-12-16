@@ -12,8 +12,8 @@ const valid = {
   label: "Tom mais acolhedor",
   persona: "Você é acolhedor.",
   typeGuides: { "1": "Guia do tipo 1" },
-  model: "gpt-5.4-mini",
-  maxOutputTokens: 800,
+  model: "claude-opus-5-5",
+  maxOutputTokens: 4000,
   knowledgeEnabled: true,
 };
 
@@ -33,16 +33,19 @@ describe("updateDraftSchema", () => {
     expect(updateDraftSchema.safeParse({ ...valid, persona: at + "a" }).success).toBe(false);
   });
 
-  test("modelo fora da lista é rejeitado", () => {
-    expect(updateDraftSchema.safeParse({ ...valid, model: "gpt-9" }).success).toBe(false);
+  test("modelo fora da lista é rejeitado, inclusive os gpt antigos", () => {
+    for (const model of ["gpt-9", "gpt-5.4-mini", "claude-opus-5-5-20261201"]) {
+      expect(updateDraftSchema.safeParse({ ...valid, model }).success).toBe(false);
+    }
+    expect(updateDraftSchema.safeParse({ ...valid, model: "claude-opus-5-5" }).success).toBe(true);
   });
 
-  test("max tokens fora de 100..4000 ou não inteiro é rejeitado", () => {
-    for (const maxOutputTokens of [99, 4001, 800.5, Number.NaN]) {
+  test("max tokens fora de 1024..16000 ou não inteiro é rejeitado", () => {
+    for (const maxOutputTokens of [100, 1023, 16001, 4000.5, Number.NaN]) {
       expect(updateDraftSchema.safeParse({ ...valid, maxOutputTokens }).success).toBe(false);
     }
-    expect(updateDraftSchema.safeParse({ ...valid, maxOutputTokens: 100 }).success).toBe(true);
-    expect(updateDraftSchema.safeParse({ ...valid, maxOutputTokens: 4000 }).success).toBe(true);
+    expect(updateDraftSchema.safeParse({ ...valid, maxOutputTokens: 1024 }).success).toBe(true);
+    expect(updateDraftSchema.safeParse({ ...valid, maxOutputTokens: 16000 }).success).toBe(true);
   });
 
   test("typeGuides aceita só chaves 1 a 9", () => {
