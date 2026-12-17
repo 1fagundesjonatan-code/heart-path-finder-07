@@ -102,6 +102,8 @@ export type Database = {
           created_at: string;
           id: string;
           last_message_at: string;
+          safety_flagged_at: string | null;
+          simulated_commitment: boolean;
           simulated_type: number | null;
           title: string | null;
           user_id: string;
@@ -113,6 +115,8 @@ export type Database = {
           created_at?: string;
           id?: string;
           last_message_at?: string;
+          safety_flagged_at?: string | null;
+          simulated_commitment?: boolean;
           simulated_type?: number | null;
           title?: string | null;
           user_id: string;
@@ -123,6 +127,8 @@ export type Database = {
           created_at?: string;
           id?: string;
           last_message_at?: string;
+          safety_flagged_at?: string | null;
+          simulated_commitment?: boolean;
           simulated_type?: number | null;
           title?: string | null;
           user_id?: string;
@@ -266,6 +272,28 @@ export type Database = {
             referencedColumns: ["id"];
           },
         ];
+      };
+      ai_safety_counters: {
+        Row: {
+          channel: string;
+          count: number;
+          day: string;
+          source: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          channel: string;
+          count?: number;
+          day: string;
+          source: string;
+        };
+        Update: {
+          channel?: string;
+          count?: number;
+          day?: string;
+          source?: string;
+        };
+        Relationships: [];
       };
       ai_usage: {
         Row: {
@@ -1562,6 +1590,7 @@ export type Database = {
           id: string;
           last_inbound_at: string | null;
           last_message_at: string;
+          safety_flagged_at: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -1571,6 +1600,7 @@ export type Database = {
           id?: string;
           last_inbound_at?: string | null;
           last_message_at?: string;
+          safety_flagged_at?: string | null;
         };
         Update: {
           agent_paused_until?: string | null;
@@ -1579,6 +1609,7 @@ export type Database = {
           id?: string;
           last_inbound_at?: string | null;
           last_message_at?: string;
+          safety_flagged_at?: string | null;
         };
         Relationships: [
           {
@@ -1660,6 +1691,10 @@ export type Database = {
       admin_dashboard_metrics: {
         Args: { p_active_window_days?: number; p_currency?: string; p_from: string; p_to: string };
         Returns: Json;
+      };
+      admin_ai_safety_summary: {
+        Args: { p_from: string; p_to: string };
+        Returns: { channel: string; count: number; day: string; source: string }[];
       };
       admin_funnel: {
         Args: { p_from: string; p_to: string };
@@ -1753,6 +1788,8 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      mark_conversation_safety: { Args: { p_conversation_id: string }; Returns: boolean };
+      record_safety_trigger: { Args: { p_channel: string; p_source: string }; Returns: undefined };
       assert_json_object: {
         Args: { p_label: string; p_max_bytes: number; p_value: Json };
         Returns: undefined;
