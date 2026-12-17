@@ -24,6 +24,7 @@ export type ConversationSummary = {
   agentVersionId: number;
   versionNumber: number | null;
   simulatedType: number | null;
+  simulatedCommitment: boolean;
   lastMessageAt: string;
 };
 

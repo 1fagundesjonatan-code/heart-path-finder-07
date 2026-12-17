@@ -15,6 +15,7 @@ import { Route as AdminRouteImport } from './routes/admin'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as ApiInngestRouteImport } from './routes/api/inngest'
+import { Route as ApiChatCompareRouteImport } from './routes/api/chat-compare'
 import { Route as ApiChatRouteImport } from './routes/api/chat'
 import { Route as AdminTheSelfAiRouteImport } from './routes/admin/the-self-ai'
 import { Route as AdminIntegracoesRouteImport } from './routes/admin/integracoes'
@@ -56,6 +57,11 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
 const ApiInngestRoute = ApiInngestRouteImport.update({
   id: '/api/inngest',
   path: '/api/inngest',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiChatCompareRoute = ApiChatCompareRouteImport.update({
+  id: '/api/chat-compare',
+  path: '/api/chat-compare',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiChatRoute = ApiChatRouteImport.update({
@@ -130,6 +136,7 @@ export interface FileRoutesByFullPath {
   '/admin/integracoes': typeof AdminIntegracoesRoute
   '/admin/the-self-ai': typeof AdminTheSelfAiRoute
   '/api/chat': typeof ApiChatRoute
+  '/api/chat-compare': typeof ApiChatCompareRoute
   '/api/inngest': typeof ApiInngestRoute
   '/admin/': typeof AdminIndexRoute
   '/admin/clientes/$id': typeof AdminClientesIdRoute
@@ -149,6 +156,7 @@ export interface FileRoutesByTo {
   '/admin/integracoes': typeof AdminIntegracoesRoute
   '/admin/the-self-ai': typeof AdminTheSelfAiRoute
   '/api/chat': typeof ApiChatRoute
+  '/api/chat-compare': typeof ApiChatCompareRoute
   '/api/inngest': typeof ApiInngestRoute
   '/admin': typeof AdminIndexRoute
   '/admin/clientes/$id': typeof AdminClientesIdRoute
@@ -170,6 +178,7 @@ export interface FileRoutesById {
   '/admin/integracoes': typeof AdminIntegracoesRoute
   '/admin/the-self-ai': typeof AdminTheSelfAiRoute
   '/api/chat': typeof ApiChatRoute
+  '/api/chat-compare': typeof ApiChatCompareRoute
   '/api/inngest': typeof ApiInngestRoute
   '/admin/': typeof AdminIndexRoute
   '/admin/clientes/$id': typeof AdminClientesIdRoute
@@ -192,6 +201,7 @@ export interface FileRouteTypes {
     | '/admin/integracoes'
     | '/admin/the-self-ai'
     | '/api/chat'
+    | '/api/chat-compare'
     | '/api/inngest'
     | '/admin/'
     | '/admin/clientes/$id'
@@ -211,6 +221,7 @@ export interface FileRouteTypes {
     | '/admin/integracoes'
     | '/admin/the-self-ai'
     | '/api/chat'
+    | '/api/chat-compare'
     | '/api/inngest'
     | '/admin'
     | '/admin/clientes/$id'
@@ -231,6 +242,7 @@ export interface FileRouteTypes {
     | '/admin/integracoes'
     | '/admin/the-self-ai'
     | '/api/chat'
+    | '/api/chat-compare'
     | '/api/inngest'
     | '/admin/'
     | '/admin/clientes/$id'
@@ -248,6 +260,7 @@ export interface RootRouteChildren {
   EneagramaRoute: typeof EneagramaRoute
   EntrarRoute: typeof EntrarRoute
   ApiChatRoute: typeof ApiChatRoute
+  ApiChatCompareRoute: typeof ApiChatCompareRoute
   ApiInngestRoute: typeof ApiInngestRoute
   ApiWhatsappWebhookRoute: typeof ApiWhatsappWebhookRoute
 }
@@ -294,6 +307,13 @@ declare module '@tanstack/react-router' {
       path: '/api/inngest'
       fullPath: '/api/inngest'
       preLoaderRoute: typeof ApiInngestRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/chat-compare': {
+      id: '/api/chat-compare'
+      path: '/api/chat-compare'
+      fullPath: '/api/chat-compare'
+      preLoaderRoute: typeof ApiChatCompareRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/chat': {
@@ -419,6 +439,7 @@ const rootRouteChildren: RootRouteChildren = {
   EneagramaRoute: EneagramaRoute,
   EntrarRoute: EntrarRoute,
   ApiChatRoute: ApiChatRoute,
+  ApiChatCompareRoute: ApiChatCompareRoute,
   ApiInngestRoute: ApiInngestRoute,
   ApiWhatsappWebhookRoute: ApiWhatsappWebhookRoute,
 }

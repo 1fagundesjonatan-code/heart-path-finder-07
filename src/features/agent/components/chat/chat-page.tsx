@@ -22,6 +22,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { queryRetry } from "@/features/auth/error-codes";
 import { toChatMessages, type ChatVersionOption, type ConversationSummary } from "../../chat-types";
 import {
@@ -31,10 +32,13 @@ import {
   listConversationsFn,
 } from "../../functions/conversations-fns";
 import { ChatPanel, type ChatConfig } from "./chat-panel";
+import { CompareModelsPanel } from "./compare-panel";
 import { ConversationList } from "./conversation-list";
 
 const CONVERSATIONS_KEY = ["admin", "agent", "conversations"] as const;
 const VERSIONS_KEY = ["admin", "agent", "chat-versions"] as const;
+
+type ChatView = "conversa" | "comparar";
 
 type Selected = { id: string; source: "draft" | "saved"; config: ChatConfig };
 
@@ -47,6 +51,7 @@ export function ChatPage() {
   const [initialDraftId] = useState(() => crypto.randomUUID());
   const [selected, setSelected] = useState<Selected | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [view, setView] = useState<ChatView>("conversa");
   const [pendingDelete, setPendingDelete] = useState<ConversationSummary | null>(null);
 
   const versions = useQuery({
@@ -67,7 +72,7 @@ export function ChatPage() {
       ? {
           id: initialDraftId,
           source: "draft",
-          config: { versionId: fallback.id, simulatedType: null },
+          config: { versionId: fallback.id, simulatedType: null, simulatedCommitment: false },
         }
       : null);
 
@@ -101,6 +106,7 @@ export function ChatPage() {
       config: {
         versionId: conversation.agentVersionId,
         simulatedType: conversation.simulatedType,
+        simulatedCommitment: conversation.simulatedCommitment,
       },
     });
     setDrawerOpen(false);
@@ -146,8 +152,21 @@ export function ChatPage() {
           </Button>
         </div>
 
-        {versions.isPending && <PanelSkeleton />}
-        {versions.isError && (
+        <div className="border-b border-border px-4 py-2">
+          <Tabs value={view} onValueChange={(next) => setView(next as ChatView)}>
+            <TabsList className="h-auto min-h-11">
+              <TabsTrigger value="conversa" className="min-h-9">
+                Conversa
+              </TabsTrigger>
+              <TabsTrigger value="comparar" className="min-h-9">
+                Comparar modelos
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </div>
+
+        {view === "comparar" && versions.isPending && <PanelSkeleton />}
+        {view === "comparar" && versions.isError && (
           <PanelMessage
             title="Não foi possível carregar as versões do agente."
             action={
@@ -157,49 +176,68 @@ export function ChatPage() {
             }
           />
         )}
-        {versions.data?.length === 0 && (
-          <PanelMessage
-            title="Nenhuma versão do agente ainda."
-            description="Crie um rascunho de persona para poder testar o agente aqui."
-            action={
-              <Button asChild>
-                <Link to="/admin/$modulo" params={{ modulo: "the-self-ai" }}>
-                  Ir para o treinamento
-                </Link>
-              </Button>
-            }
-          />
+        {view === "comparar" && versions.data && versions.data.length > 0 && (
+          <CompareModelsPanel versions={versions.data} />
         )}
 
-        {versions.data && current && current.source === "saved" && detail.isPending && (
-          <PanelSkeleton />
+        {view === "conversa" && (
+          <>
+            {versions.isPending && <PanelSkeleton />}
+            {versions.isError && (
+              <PanelMessage
+                title="Não foi possível carregar as versões do agente."
+                action={
+                  <Button type="button" variant="outline" onClick={() => void versions.refetch()}>
+                    Tentar de novo
+                  </Button>
+                }
+              />
+            )}
+            {versions.data?.length === 0 && (
+              <PanelMessage
+                title="Nenhuma versão do agente ainda."
+                description="Crie um rascunho de persona para poder testar o agente aqui."
+                action={
+                  <Button asChild>
+                    <Link to="/admin/$modulo" params={{ modulo: "the-self-ai" }}>
+                      Ir para o treinamento
+                    </Link>
+                  </Button>
+                }
+              />
+            )}
+
+            {versions.data && current && current.source === "saved" && detail.isPending && (
+              <PanelSkeleton />
+            )}
+            {versions.data && current && current.source === "saved" && detail.isError && (
+              <PanelMessage
+                title="Não foi possível abrir a conversa."
+                action={
+                  <Button type="button" variant="outline" onClick={() => void detail.refetch()}>
+                    Tentar de novo
+                  </Button>
+                }
+              />
+            )}
+            {versions.data &&
+              versions.data.length > 0 &&
+              current &&
+              (current.source === "draft" || detail.data) && (
+                <ChatPanel
+                  key={current.id}
+                  conversationId={current.id}
+                  config={current.config}
+                  versions={versions.data}
+                  initialMessages={detail.data ? toChatMessages(detail.data.messages) : []}
+                  onConfigChange={startDraft}
+                  onResponseSaved={() =>
+                    void queryClient.invalidateQueries({ queryKey: CONVERSATIONS_KEY })
+                  }
+                />
+              )}
+          </>
         )}
-        {versions.data && current && current.source === "saved" && detail.isError && (
-          <PanelMessage
-            title="Não foi possível abrir a conversa."
-            action={
-              <Button type="button" variant="outline" onClick={() => void detail.refetch()}>
-                Tentar de novo
-              </Button>
-            }
-          />
-        )}
-        {versions.data &&
-          versions.data.length > 0 &&
-          current &&
-          (current.source === "draft" || detail.data) && (
-            <ChatPanel
-              key={current.id}
-              conversationId={current.id}
-              config={current.config}
-              versions={versions.data}
-              initialMessages={detail.data ? toChatMessages(detail.data.messages) : []}
-              onConfigChange={startDraft}
-              onResponseSaved={() =>
-                void queryClient.invalidateQueries({ queryKey: CONVERSATIONS_KEY })
-              }
-            />
-          )}
       </section>
 
       <AlertDialog

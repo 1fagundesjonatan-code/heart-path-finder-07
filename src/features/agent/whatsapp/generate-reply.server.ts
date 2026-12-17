@@ -8,8 +8,9 @@ import {
   textProviderOptions,
 } from "@/integrations/ai/text.server";
 import { recordUsage } from "@/integrations/ai/usage.server";
+import { createServiceRoleClient } from "@/integrations/supabase/admin-client.server";
 import type { Database } from "@/integrations/supabase/types";
-import { buildInstructions } from "../domain/build-instructions";
+import { assemblePrompt } from "../domain/assemble-prompt";
 import {
   classifyGeneration,
   providerErrorCode,
@@ -18,6 +19,7 @@ import {
 } from "../domain/generation-outcome";
 import { identitySchema } from "../domain/identity";
 import { createSearchKnowledgeTool } from "../knowledge/search.server";
+import { markWhatsappConversationSafety, recordSafetyTrigger } from "../safety-events.server";
 import type { LeadToolsFactory } from "./lead-tools-port";
 import type { GenerateResult, ReplyDeps } from "./reply.server";
 
@@ -25,6 +27,24 @@ const MAX_TOOL_STEPS = 8;
 const INSTRUCTIONS_MAX_CHARS = 32_000;
 const GENERATION_TIMEOUT_MS = 90_000;
 const typeGuidesSchema = z.record(z.string(), z.string());
+
+const SEPARATOR = "\n\n";
+
+/** Conversa marcada após o piso de segurança ser acionado: o Eneagrama não volta (modo pós-crise). */
+async function isConversationFlagged(
+  admin: SupabaseClient<Database>,
+  conversationId: string,
+): Promise<boolean> {
+  const { data, error } = await admin
+    .from("whatsapp_conversations")
+    .select("safety_flagged_at")
+    .eq("id", conversationId)
+    .maybeSingle();
+  if (error) {
+    throw new Error("Falha ao ler a marca de segurança da conversa", { cause: error });
+  }
+  return Boolean(data?.safety_flagged_at);
+}
 
 async function hasReadyKnowledge(admin: SupabaseClient<Database>): Promise<boolean> {
   const { count, error } = await admin
@@ -61,11 +81,23 @@ export function createReplyGenerator(
     };
     const guides = typeGuidesSchema.safeParse(version.type_guides);
     const identity = identitySchema.safeParse(version.identity);
-    const knowledgeAvailable = version.knowledge_enabled && (await hasReadyKnowledge(admin));
-    const leadBundle = leadTools ? await leadTools({ conversationId, lead }) : null;
+    const afterCrisis = await isConversationFlagged(admin, conversationId);
+    // Em modo pós-crise o roteiro e as ferramentas do lead saem: nada de qualificação nem tarefa.
+    const leadBundle = !afterCrisis && leadTools ? await leadTools({ conversationId, lead }) : null;
     const leadFlow = leadBundle?.instructions?.trim() ?? "";
+    const prompt = assemblePrompt({
+      version: { persona: version.persona, typeGuides: guides.success ? guides.data : {} },
+      identity: identity.success ? identity.data : {},
+      channel: "whatsapp",
+      afterCrisis,
+      enneagramType: null,
+      knowledgeAvailable: version.knowledge_enabled && (await hasReadyKnowledge(admin)),
+      mapBlock: null,
+      memoryBlock: null,
+      maxChars: INSTRUCTIONS_MAX_CHARS - (leadFlow ? leadFlow.length + SEPARATOR.length : 0),
+    });
     const tools = {
-      ...(knowledgeAvailable
+      ...(prompt.knowledgeAvailable
         ? { searchKnowledge: createSearchKnowledgeTool(admin, { agent_version_id: version.id }) }
         : {}),
       ...leadBundle?.tools,
@@ -78,20 +110,11 @@ export function createReplyGenerator(
         model: textModel(version.model),
         providerOptions: textProviderOptions(),
         abortSignal: AbortSignal.timeout(GENERATION_TIMEOUT_MS),
-        // Persona, identidade e piso (estáveis) primeiro, com ponto de cache; o roteiro do lead,
-        // que muda por contato e etapa, vem depois para não invalidar o prefixo.
+        // Persona, identidade e piso (estáveis) primeiro, com ponto de cache; o que muda por contato
+        // e etapa (roteiro do lead, bloco pós-crise) vem depois para não invalidar o prefixo.
         instructions: buildCachedInstructions(
-          buildInstructions({
-            version: { persona: version.persona, typeGuides: guides.success ? guides.data : {} },
-            identity: identity.success ? identity.data : {},
-            channel: "whatsapp",
-            enneagramType: null,
-            examples: [],
-            knowledgeAvailable,
-            crisis: false,
-            maxChars: INSTRUCTIONS_MAX_CHARS - leadFlow.length,
-          }),
-          leadFlow,
+          prompt.stable,
+          [leadFlow, prompt.variable].filter(Boolean).join(SEPARATOR),
         ),
         messages: turns,
         tools: Object.keys(tools).length > 0 ? tools : undefined,
@@ -139,6 +162,9 @@ export function createReplyGenerator(
 }
 
 export async function recordWhatsappCrisis(conversationId: string): Promise<void> {
+  // Marca a conversa (modo pós-crise) e conta o acionamento sem identificar ninguém.
+  await markWhatsappConversationSafety(createServiceRoleClient(), conversationId);
+  await recordSafetyTrigger("whatsapp", "user_text");
   await recordUsage({
     whatsapp_conversation_id: conversationId,
     feature: "whatsapp",

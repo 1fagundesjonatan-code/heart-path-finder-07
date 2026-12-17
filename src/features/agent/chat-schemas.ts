@@ -5,6 +5,7 @@ export const simulatedTypeSchema = z.number().int().min(1).max(9).nullable();
 export const conversationConfigSchema = z.object({
   agentVersionId: z.number().int().positive(),
   simulatedType: simulatedTypeSchema,
+  simulatedCommitment: z.boolean(),
 });
 
 /** `config` só é lido quando a conversa ainda não existe: a configuração é imutável depois (A6). */

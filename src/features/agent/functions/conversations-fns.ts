@@ -6,13 +6,14 @@ import type { ChatVersionOption, ConversationDetail, ConversationSummary } from 
 const STAFF = ["admin", "collaborator"] as const;
 const LIST_LIMIT = 50;
 const COLUMNS =
-  "id, title, agent_version_id, simulated_type, last_message_at, ai_agent_versions(version)";
+  "id, title, agent_version_id, simulated_type, simulated_commitment, last_message_at, ai_agent_versions(version)";
 
 type ConversationRow = {
   id: string;
   title: string | null;
   agent_version_id: number;
   simulated_type: number | null;
+  simulated_commitment: boolean;
   last_message_at: string;
   ai_agent_versions: { version: number } | null;
 };
@@ -24,6 +25,7 @@ function toSummary(row: ConversationRow): ConversationSummary {
     agentVersionId: row.agent_version_id,
     versionNumber: row.ai_agent_versions?.version ?? null,
     simulatedType: row.simulated_type,
+    simulatedCommitment: row.simulated_commitment,
     lastMessageAt: row.last_message_at,
   };
 }

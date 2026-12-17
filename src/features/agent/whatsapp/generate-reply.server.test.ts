@@ -4,6 +4,8 @@ import type { Database } from "@/integrations/supabase/types";
 
 const generateTextMock = vi.hoisted(() => vi.fn());
 const recordUsageMock = vi.hoisted(() => vi.fn());
+const markSafetyMock = vi.hoisted(() => vi.fn(async () => undefined));
+const recordSafetyMock = vi.hoisted(() => vi.fn(async () => undefined));
 
 vi.mock("ai", async (importOriginal) => ({
   ...(await importOriginal<typeof import("ai")>()),
@@ -15,9 +17,16 @@ vi.mock("@/integrations/ai/text.server", () => ({
   textProviderOptions: () => ({ anthropic: { effort: "low" } }),
   buildCachedInstructions: (stable: string, variable?: string) => [stable, variable],
 }));
+vi.mock("../safety-events.server", () => ({
+  markWhatsappConversationSafety: markSafetyMock,
+  recordSafetyTrigger: recordSafetyMock,
+}));
+vi.mock("@/integrations/supabase/admin-client.server", () => ({
+  createServiceRoleClient: () => ({}),
+}));
 vi.mock("../knowledge/search.server", () => ({ createSearchKnowledgeTool: () => ({}) }));
 
-import { createReplyGenerator } from "./generate-reply.server";
+import { createReplyGenerator, recordWhatsappCrisis } from "./generate-reply.server";
 
 type VersionRow = {
   id: number;
@@ -39,13 +48,23 @@ const activeVersion: VersionRow = {
   max_output_tokens: 4000,
 };
 
-function fakeAdmin(version: VersionRow | null) {
-  const query = {
-    select: () => query,
-    eq: () => query,
-    maybeSingle: async () => ({ data: version, error: null }),
+function fakeAdmin(version: VersionRow | null, flaggedAt: string | null = null) {
+  const rowsByTable: Record<string, unknown> = {
+    ai_agent_versions: version,
+    whatsapp_conversations: { safety_flagged_at: flaggedAt },
   };
-  return { from: () => query } as unknown as SupabaseClient<Database>;
+  return {
+    from: (table: string) => {
+      const query = {
+        select: () => query,
+        eq: () => query,
+        maybeSingle: async () => ({ data: rowsByTable[table] ?? null, error: null }),
+        then: (resolve: (value: unknown) => unknown) =>
+          Promise.resolve({ count: 0, error: null }).then(resolve),
+      };
+      return query;
+    },
+  } as unknown as SupabaseClient<Database>;
 }
 
 function generation(over: Record<string, unknown> = {}) {
@@ -71,6 +90,8 @@ const input = {
 beforeEach(() => {
   generateTextMock.mockReset();
   recordUsageMock.mockReset();
+  markSafetyMock.mockClear();
+  recordSafetyMock.mockClear();
 });
 
 describe("createReplyGenerator", () => {
@@ -223,5 +244,38 @@ describe("createReplyGenerator", () => {
     const [stable, variable] = generateTextMock.mock.calls[0]![0].instructions;
     expect(variable).toBe("ROTEIRO DO LEAD");
     expect(stable).not.toContain("ROTEIRO DO LEAD");
+  });
+
+  test("conversa marcada: prompt sem Eneagrama, com bloco de cuidado, e sem roteiro nem ferramentas do lead", async () => {
+    generateTextMock.mockResolvedValue(generation());
+    const leadTools = vi.fn(async () => ({ tools: {}, instructions: "ROTEIRO DO LEAD" }));
+    const version = { ...activeVersion, type_guides: { "9": "GUIA_9" } };
+    await createReplyGenerator(fakeAdmin(version, "2026-12-15T10:00:00Z"), leadTools)(input);
+
+    const call = generateTextMock.mock.calls[0]![0];
+    const [stable, variable] = call.instructions;
+    expect(leadTools).not.toHaveBeenCalled();
+    expect(call.tools).toBeUndefined();
+    expect(variable).toContain("MODO DE CUIDADO");
+    expect(variable).not.toContain("ROTEIRO DO LEAD");
+    expect(stable).toContain("Não presuma o tipo");
+  });
+
+  test("conversa não marcada: sem bloco de cuidado", async () => {
+    generateTextMock.mockResolvedValue(generation());
+    await createReplyGenerator(fakeAdmin(activeVersion))(input);
+    const [, variable] = generateTextMock.mock.calls[0]![0].instructions;
+    expect(variable).not.toContain("MODO DE CUIDADO");
+  });
+});
+
+describe("recordWhatsappCrisis", () => {
+  test("marca a conversa, conta o acionamento anônimo e registra o uso de crise", async () => {
+    await recordWhatsappCrisis("c1");
+    expect(markSafetyMock).toHaveBeenCalledWith(expect.anything(), "c1");
+    expect(recordSafetyMock).toHaveBeenCalledWith("whatsapp", "user_text");
+    expect(recordUsageMock).toHaveBeenCalledWith(
+      expect.objectContaining({ crisis_detected: true, whatsapp_conversation_id: "c1" }),
+    );
   });
 });

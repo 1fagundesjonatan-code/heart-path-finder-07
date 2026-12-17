@@ -1,7 +1,8 @@
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
-import { Loader2, SendHorizontal, Square, TriangleAlert } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Mic, SendHorizontal, Square, TriangleAlert } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -13,13 +14,22 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import type { ChatUIMessage, ChatVersionOption } from "../../chat-types";
 import { MAX_USER_MESSAGE_CHARS } from "../../domain/chat-input";
+import { withAudioMarker } from "../../domain/context-blocks";
+import { shouldShowSafetyCard } from "../../domain/safety-trigger";
+import { getSupportContactFn } from "../../functions/safety-fns";
+import { SafetyCard } from "./safety-card";
 import { ChatControls } from "./chat-controls";
 import { MessageBubble } from "./message-bubble";
 
-export type ChatConfig = { versionId: number; simulatedType: number | null };
+export type ChatConfig = {
+  versionId: number;
+  simulatedType: number | null;
+  simulatedCommitment: boolean;
+};
 
 const STARTERS = [
   "Quero entender meu tipo",
@@ -46,6 +56,8 @@ export function ChatPanel({
 }: Props) {
   const [input, setInput] = useState("");
   const [pendingConfig, setPendingConfig] = useState<ChatConfig | null>(null);
+  const [simulateAudio, setSimulateAudio] = useState(false);
+  const audioSwitchId = useId();
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const transport = useMemo(
@@ -56,11 +68,15 @@ export function ChatPanel({
           body: {
             id,
             message: messages.at(-1),
-            config: { agentVersionId: config.versionId, simulatedType: config.simulatedType },
+            config: {
+              agentVersionId: config.versionId,
+              simulatedType: config.simulatedType,
+              simulatedCommitment: config.simulatedCommitment,
+            },
           },
         }),
       }),
-    [config.versionId, config.simulatedType],
+    [config.versionId, config.simulatedType, config.simulatedCommitment],
   );
 
   const { messages, sendMessage, status, error, stop, regenerate } = useChat<ChatUIMessage>({
@@ -71,6 +87,13 @@ export function ChatPanel({
   });
 
   const isBusy = status === "submitted" || status === "streaming";
+  const showSafetyCard = shouldShowSafetyCard(messages);
+  const support = useQuery({
+    queryKey: ["admin", "agent", "support-contact"],
+    queryFn: () => getSupportContactFn(),
+    enabled: showSafetyCard,
+    staleTime: Infinity,
+  });
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: "end" });
@@ -80,7 +103,7 @@ export function ChatPanel({
     const trimmed = text.trim();
     if (!trimmed || isBusy) return;
     setInput("");
-    void sendMessage({ text: trimmed });
+    void sendMessage({ text: simulateAudio ? withAudioMarker(trimmed) : trimmed });
   };
 
   const requestConfigChange = (next: ChatConfig) => {
@@ -110,10 +133,16 @@ export function ChatPanel({
           versions={versions}
           versionId={config.versionId}
           simulatedType={config.simulatedType}
+          simulatedCommitment={config.simulatedCommitment}
           onVersionChange={(versionId) => requestConfigChange({ ...config, versionId })}
           onTypeChange={(simulatedType) => requestConfigChange({ ...config, simulatedType })}
+          onCommitmentChange={(simulatedCommitment) =>
+            requestConfigChange({ ...config, simulatedCommitment })
+          }
         />
       </div>
+
+      {showSafetyCard && <SafetyCard support={support.data ?? null} />}
 
       <div
         role="log"
@@ -149,8 +178,13 @@ export function ChatPanel({
         ))}
 
         {status === "submitted" && (
-          <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" aria-hidden="true" />O agente está pensando...
+          <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+            <span className="flex gap-1" aria-hidden="true">
+              <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground [animation-delay:-0.3s] motion-reduce:animate-none" />
+              <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground [animation-delay:-0.15s] motion-reduce:animate-none" />
+              <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground motion-reduce:animate-none" />
+            </span>
+            Digitando...
           </p>
         )}
 
@@ -215,9 +249,26 @@ export function ChatPanel({
             </Button>
           )}
         </div>
-        <p className="text-right text-xs tabular-nums text-muted-foreground">
-          {input.length}/{MAX_USER_MESSAGE_CHARS}
-        </p>
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-h-11 items-center gap-2">
+            <Switch
+              id={audioSwitchId}
+              checked={simulateAudio}
+              onCheckedChange={setSimulateAudio}
+              aria-describedby={`${audioSwitchId}-hint`}
+            />
+            <label htmlFor={audioSwitchId} className="flex items-center gap-1.5 text-xs">
+              <Mic className="size-3.5" aria-hidden="true" />
+              Simular mensagem em áudio
+            </label>
+            <span id={`${audioSwitchId}-hint`} className="sr-only">
+              Envia a mensagem com o marcador de áudio na primeira linha.
+            </span>
+          </div>
+          <p className="text-xs tabular-nums text-muted-foreground">
+            {input.length}/{MAX_USER_MESSAGE_CHARS}
+          </p>
+        </div>
       </form>
 
       <AlertDialog
@@ -228,8 +279,8 @@ export function ChatPanel({
           <AlertDialogHeader>
             <AlertDialogTitle>Iniciar uma nova conversa?</AlertDialogTitle>
             <AlertDialogDescription>
-              Trocar a versão ou o tipo simulado inicia uma nova conversa, para os resultados
-              continuarem comparáveis. Esta conversa fica salva na lista.
+              Trocar a versão, o Mapa de teste ou o compromisso simulado inicia uma nova conversa,
+              para os resultados continuarem comparáveis. Esta conversa fica salva na lista.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

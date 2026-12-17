@@ -22,7 +22,7 @@ import { recordUsage, type AiUsageRecord } from "@/integrations/ai/usage.server"
 import type { Database, Json } from "@/integrations/supabase/types";
 import { CHAT_DATA_SCHEMAS, chatRequestSchema } from "./chat-schemas";
 import type { ChatUIMessage } from "./chat-types";
-import { buildInstructions } from "./domain/build-instructions";
+import { assemblePrompt } from "./domain/assemble-prompt";
 import {
   buildConversationTitle,
   dailyWindowStart,
@@ -32,9 +32,13 @@ import {
 import { CRISIS_RESPONSE, detectCrisisSignals } from "./domain/crisis";
 import { resolveRespondingModel } from "./domain/generation-outcome";
 import { identitySchema } from "./domain/identity";
+import type { PlaygroundContextProvider } from "./domain/prompt-context";
 import { normalizeTurns, stripReasoningParts } from "./domain/normalize-turns";
 import { isRefusal, surfaceRefusalAsError } from "./domain/refusal";
+import { mentionsCrisisResources } from "./domain/safety-trigger";
 import { createSearchKnowledgeTool } from "./knowledge/search.server";
+import { isSameOrigin } from "./request-origin";
+import { markConversationSafety, recordSafetyTrigger } from "./safety-events.server";
 
 const HISTORY_LIMIT = 30;
 const MAX_TOOL_STEPS = 4;
@@ -48,20 +52,6 @@ export type ChatAuth = { supabase: SupabaseClient<Database>; userId: string };
 type ChatConfig = z.infer<typeof chatRequestSchema>["config"];
 
 const reply = (message: string, status: number) => new Response(message, { status });
-
-function isSameOrigin(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin) return true;
-  const host =
-    request.headers.get("x-forwarded-host") ??
-    request.headers.get("host") ??
-    new URL(request.url).host;
-  try {
-    return new URL(origin).host === host;
-  } catch {
-    return false;
-  }
-}
 
 async function parseUserMessage(raw: unknown): Promise<ChatUIMessage | string> {
   const validated = await validateUIMessages<ChatUIMessage>({
@@ -85,9 +75,12 @@ type ConversationRow = {
   title: string | null;
   agent_version_id: number;
   simulated_type: number | null;
+  simulated_commitment: boolean;
+  safety_flagged_at: string | null;
 };
 
-const CONVERSATION_COLUMNS = "id, title, agent_version_id, simulated_type";
+const CONVERSATION_COLUMNS =
+  "id, title, agent_version_id, simulated_type, simulated_commitment, safety_flagged_at";
 
 async function loadOrCreateConversation(
   { supabase, userId }: ChatAuth,
@@ -115,6 +108,7 @@ async function loadOrCreateConversation(
       channel: "playground",
       agent_version_id: config.agentVersionId,
       simulated_type: config.simulatedType,
+      simulated_commitment: config.simulatedCommitment,
     })
     .select(CONVERSATION_COLUMNS)
     .single();
@@ -194,7 +188,11 @@ function hasContent(message: ChatUIMessage): boolean {
   return message.parts.some((part) => part.type === "text" && part.text.trim() !== "");
 }
 
-export async function handleChatRequest(request: Request, auth: ChatAuth): Promise<Response> {
+export async function handleChatRequest(
+  request: Request,
+  auth: ChatAuth,
+  context: PlaygroundContextProvider,
+): Promise<Response> {
   if (!isSameOrigin(request)) return reply("Origem não permitida.", 403);
 
   const body = chatRequestSchema.safeParse(await request.json().catch(() => null));
@@ -273,6 +271,8 @@ export async function handleChatRequest(request: Request, auth: ChatAuth): Promi
     conversation.title ? undefined : buildConversationTitle(userText),
   );
 
+  const afterCrisis = Boolean(conversation.safety_flagged_at);
+
   const persistReply = async ({
     responseMessage,
     finishReason,
@@ -288,9 +288,24 @@ export async function handleChatRequest(request: Request, auth: ChatAuth): Promi
     } catch {
       // já logado em saveMessage: a resposta chegou ao usuário, só não ficou salva
     }
+    await flagModelReplyIfNeeded(extractMessageText(responseMessage.parts));
+  };
+
+  // O piso do prompt fez o modelo acolher e citar CVV/SAMU sem a regex ter pego a mensagem:
+  // a conversa entra em modo pós-crise. Conta só na primeira marca (as respostas seguintes, já
+  // em modo pós-crise, repetem o 188 de propósito).
+  const flagModelReplyIfNeeded = async (replyText: string) => {
+    // no turno de crise a resposta fixa já foi contada e a conversa já foi marcada
+    if (afterCrisis || isCrisis || !mentionsCrisisResources(replyText)) return;
+    if (await markConversationSafety(supabase, conversation.id)) {
+      await recordSafetyTrigger("playground", "model_reply");
+    }
   };
 
   if (isCrisis) {
+    // Conversa marcada (o Eneagrama não volta) e contador anônimo; nenhum dos dois leva conteúdo.
+    if (!afterCrisis) await markConversationSafety(supabase, conversation.id);
+    await recordSafetyTrigger("playground", "user_text");
     const stream = createUIMessageStream<ChatUIMessage>({
       originalMessages: messages,
       generateId: generateMessageId,
@@ -318,8 +333,19 @@ export async function handleChatRequest(request: Request, auth: ChatAuth): Promi
 
   const guides = typeGuidesSchema.safeParse(version.type_guides);
   const identity = identitySchema.safeParse(version.identity);
-  const knowledgeAvailable = version.knowledge_enabled && (await hasReadyKnowledge(supabase));
-  const tools = knowledgeAvailable
+  const prompt = assemblePrompt({
+    version: { persona: version.persona, typeGuides: guides.success ? guides.data : {} },
+    identity: identity.success ? identity.data : {},
+    channel: "playground",
+    afterCrisis,
+    enneagramType: conversation.simulated_type,
+    knowledgeAvailable: version.knowledge_enabled && (await hasReadyKnowledge(supabase)),
+    mapBlock:
+      conversation.simulated_type === null ? null : context.mapBlock(conversation.simulated_type),
+    memoryBlock: conversation.simulated_commitment ? context.memoryBlock() : null,
+    maxChars: INSTRUCTIONS_MAX_CHARS,
+  });
+  const tools = prompt.knowledgeAvailable
     ? {
         searchKnowledge: createSearchKnowledgeTool(supabase, {
           user_id: userId,
@@ -331,18 +357,7 @@ export async function handleChatRequest(request: Request, auth: ChatAuth): Promi
   const result = streamText({
     model: textModel(version.model),
     providerOptions: textProviderOptions(),
-    instructions: buildCachedInstructions(
-      buildInstructions({
-        version: { persona: version.persona, typeGuides: guides.success ? guides.data : {} },
-        identity: identity.success ? identity.data : {},
-        channel: "playground",
-        enneagramType: conversation.simulated_type,
-        examples: [],
-        knowledgeAvailable,
-        crisis: false,
-        maxChars: INSTRUCTIONS_MAX_CHARS,
-      }),
-    ),
+    instructions: buildCachedInstructions(prompt.stable, prompt.variable),
     messages: await convertToModelMessages(modelMessages, { tools }),
     tools,
     stopWhen: isStepCount(MAX_TOOL_STEPS),

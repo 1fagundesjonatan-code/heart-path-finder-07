@@ -4,6 +4,7 @@ import { PageHeader } from "@/features/admin-shell/components/page-header";
 import { canAccessModule, getModule } from "@/features/admin-shell/modules";
 import { IdentityTab } from "@/features/agent/components/training/identity-tab";
 import { KnowledgeTab } from "@/features/agent/components/training/knowledge-tab";
+import { UsageTab } from "@/features/agent/components/usage/usage-tab";
 import { PersonaTab } from "@/features/agent/components/training/persona-tab";
 import { WhatsappTab } from "@/features/agent/components/whatsapp/whatsapp-tab";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -18,7 +19,13 @@ const TABS = [
   { id: "exemplos", label: "Exemplos" },
   { id: "uso", label: "Uso" },
 ] as const;
-const LIVE_TABS: ReadonlySet<string> = new Set(["persona", "identidade", "base", "whatsapp"]);
+const LIVE_TABS: ReadonlySet<string> = new Set([
+  "persona",
+  "identidade",
+  "base",
+  "whatsapp",
+  "uso",
+]);
 type TabId = (typeof TABS)[number]["id"];
 
 function parseTab(value: unknown): TabId {
@@ -71,6 +78,9 @@ function TrainingPage() {
           </TabsContent>
           <TabsContent value="whatsapp">
             <WhatsappTab isAdmin={hasAnyRole(roles, ["admin"])} />
+          </TabsContent>
+          <TabsContent value="uso">
+            <UsageTab />
           </TabsContent>
           {TABS.filter((item) => !LIVE_TABS.has(item.id)).map((item) => (
             <TabsContent key={item.id} value={item.id}>
