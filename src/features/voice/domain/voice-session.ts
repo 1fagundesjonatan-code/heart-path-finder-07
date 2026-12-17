@@ -1,0 +1,48 @@
+import { normalizeTurns } from "@/features/agent/domain/normalize-turns";
+
+export type VoiceTurn = { role: "user" | "assistant"; content: string };
+
+/** Quem está na ligação. `key` identifica a pessoa entre ligações (hoje o telefone). */
+export type VoiceCaller = { key: string; firstName: string; enneagramType: number | null };
+
+/** Formato do transcript que o Speech Engine manda a cada turno (a ligação inteira até agora). */
+export type SpeechTranscript = readonly { role: "user" | "agent"; content: string }[];
+
+/** Quantos turnos de ligações anteriores voltam para o modelo como memória. */
+export const MEMORY_TURN_LIMIT = 40;
+
+/** Sinal que o app manda ao conectar: o Speech Engine só deixa o servidor falar em resposta a um turno. */
+export const CALL_START_SIGNAL = "[inicio-da-ligacao]";
+
+/** True quando o turno atual é só o sinal de início: hora da saudação, sem chamar o modelo. */
+export function isCallStart(transcript: SpeechTranscript): boolean {
+  const userTurns = transcript.filter((message) => message.role === "user");
+  return userTurns.length === 1 && userTurns[0]?.content.trim() === CALL_START_SIGNAL;
+}
+
+export function transcriptToTurns(transcript: SpeechTranscript): VoiceTurn[] {
+  return transcript.flatMap((message): VoiceTurn[] => {
+    const content = message.content.trim();
+    if (!content || content === CALL_START_SIGNAL) return [];
+    return [{ role: message.role === "agent" ? "assistant" : "user", content }];
+  });
+}
+
+/**
+ * Histórico que vai ao modelo: o fim das ligações anteriores (memória) seguido da ligação atual,
+ * ajustado à regra do Claude (começa e termina no usuário). `[]` quando não há fala nova da pessoa.
+ */
+export function buildModelTurns(
+  memory: readonly VoiceTurn[],
+  transcript: SpeechTranscript,
+  limit: number = MEMORY_TURN_LIMIT,
+): VoiceTurn[] {
+  return normalizeTurns([...memory.slice(-limit), ...transcriptToTurns(transcript)]);
+}
+
+/** Saudação de abertura: a ligação já começa com o Mentor falando o nome da pessoa. */
+export function greetingFor(caller: VoiceCaller, isReturning: boolean): string {
+  return isReturning
+    ? `Oi, ${caller.firstName}, que bom te ouvir de novo. Como você está desde a nossa última conversa?`
+    : `Oi, ${caller.firstName}, aqui é o Mentor do The Self Map. Que bom que você concluiu o seu mapa. Como você está se sentindo com o resultado?`;
+}
