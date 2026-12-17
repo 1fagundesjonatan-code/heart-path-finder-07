@@ -49,6 +49,8 @@ Ver `.env.example` (nomes sem valores).
 | `WHATSAPP_WEBHOOK_VERIFY_TOKEN` | Segredo, somente servidor (GET de verificação do webhook) |
 | `WHATSAPP_TOKEN_ENCRYPTION_KEY` | Segredo, somente servidor, 32 bytes em base64 (AES-256-GCM do token do negócio) |
 | `WHATSAPP_CONTACT_DAILY_LIMIT` | Servidor, respostas por contato por dia (padrão 30) |
+| `WHATSAPP_PUBLIC_NUMBER` | Servidor, opcional: número da equipe (só dígitos) do botão "Falar com a equipe" |
+| `SUPPORT_EMAIL` | Servidor, opcional: e-mail da equipe, usado se não houver número |
 
 No GitHub (secrets do repositório): `VERCEL_TOKEN`, `VERCEL_ORG_ID`. As variáveis do app ficam no projeto da Vercel. O build não exige as variáveis (são validadas em runtime).
 
