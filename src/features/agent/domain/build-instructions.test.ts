@@ -181,6 +181,13 @@ describe("buildInstructions identidade e canal", () => {
     expect(buildInstructions({ ...base, identity: { name: "  ", never: "\n" } })).toBe(plain);
   });
 
+  test("channel voice injeta o bloco de fala e não o do WhatsApp", () => {
+    const voice = buildInstructions({ ...base, channel: "voice", enneagramType: 4 });
+    expect(voice).toContain("Canal: ligação de voz");
+    expect(voice).not.toContain("Canal: WhatsApp");
+    expect(voice).toContain("GUIA_TIPO_4");
+  });
+
   test("channel whatsapp injeta o bloco de formato antes da crise; playground e ausente não", () => {
     const whatsapp = buildInstructions({ ...base, channel: "whatsapp", crisis: true });
     expect(whatsapp).toContain("Canal: WhatsApp");

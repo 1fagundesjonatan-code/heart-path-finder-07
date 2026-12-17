@@ -9,6 +9,9 @@ export const TEXT_MODEL_LABELS: Record<TextModelId, string> = {
 /** Modelo de todo texto do agente: chat do admin, WhatsApp e leitura de imagens. */
 export const DEFAULT_TEXT_MODEL_ID: TextModelId = "claude-opus-5-5";
 
+/** Ligação de voz: precisa responder em cerca de 1 s; fora da lista das versões do agente de propósito. */
+export const VOICE_TEXT_MODEL_ID = "claude-sonnet-5-5";
+
 /** OCR e descrição de imagens da base de conhecimento (o Claude lê imagem). */
 export const VISION_MODEL_ID: TextModelId = DEFAULT_TEXT_MODEL_ID;
 
