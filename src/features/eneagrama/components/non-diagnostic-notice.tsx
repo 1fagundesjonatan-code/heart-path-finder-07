@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 
 export const NON_DIAGNOSTIC_TEXT =
-  "Este teste é uma ferramenta de autoconhecimento. Não é um diagnóstico clínico, psicológico ou psiquiátrico e não substitui o acompanhamento de um profissional de saúde.";
+  "O Mapa Inicial é uma ferramenta de autoconhecimento. Não é um diagnóstico clínico, psicológico ou psiquiátrico e não substitui o acompanhamento de um profissional de saúde.";
 
 export const NON_DIAGNOSTIC_SHORT = "Ferramenta de autoconhecimento. Não é diagnóstico clínico.";
 

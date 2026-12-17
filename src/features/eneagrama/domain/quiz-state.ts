@@ -1,7 +1,7 @@
 import type { Question } from "@/data/enneagram";
 import type { Answers } from "./scoring";
 
-export type Phase = "intro" | "quiz" | "results";
+export type Phase = "intro" | "reminder" | "quiz" | "results";
 
 export type QuizState = {
   phase: Phase;
@@ -11,6 +11,8 @@ export type QuizState = {
 
 export type QuizAction =
   | { type: "start" }
+  | { type: "resume"; answers: Answers; index: number }
+  | { type: "begin" }
   | { type: "answer"; value: number }
   | { type: "back" }
   | { type: "forward" }
@@ -19,7 +21,7 @@ export type QuizAction =
 export const initialQuizState: QuizState = { phase: "intro", index: 0, answers: {} };
 
 /**
- * Reducer puro do fluxo do teste. A resposta é gravada e o avanço acontece na mesma transição,
+ * Reducer puro do fluxo do teste (capa, lembrete, perguntas, resultado). A resposta é gravada e o avanço acontece na mesma transição,
  * então dois cliques/teclas seguidos nunca sobrescrevem a mesma pergunta: o segundo sempre
  * responde a pergunta seguinte.
  */
@@ -29,7 +31,13 @@ export function createQuizReducer(items: readonly Question[]) {
   return function quizReducer(state: QuizState, action: QuizAction): QuizState {
     switch (action.type) {
       case "start":
-        return { phase: "quiz", index: 0, answers: {} };
+        return { phase: "reminder", index: 0, answers: {} };
+      case "resume": {
+        const index = Math.min(Math.max(action.index, 0), lastIndex);
+        return { phase: "reminder", index, answers: action.answers };
+      }
+      case "begin":
+        return state.phase === "reminder" ? { ...state, phase: "quiz" } : state;
       case "restart":
         return initialQuizState;
       case "answer": {

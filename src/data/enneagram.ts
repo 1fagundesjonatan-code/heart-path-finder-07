@@ -13,7 +13,7 @@ export const scaleLetters: Record<number, string> = {
   3: "C",
   4: "D",
   5: "E",
-};
+} satisfies Record<1 | 2 | 3 | 4 | 5, string>;
 
 export type Question = {
   id: number;

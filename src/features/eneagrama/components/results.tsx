@@ -212,12 +212,12 @@ export function Results({ answers, onRestart }: { answers: Answers; onRestart: (
               type="button"
               className={`min-h-11 rounded-full border border-foreground/30 px-6 py-3 text-sm uppercase tracking-[0.16em] transition-colors hover:bg-foreground hover:text-background ${FOCUS_RING}`}
             >
-              Refazer o teste
+              Refazer o Mapa Inicial
             </button>
           </AlertDialogTrigger>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Refazer o teste?</AlertDialogTitle>
+              <AlertDialogTitle>Refazer o Mapa Inicial?</AlertDialogTitle>
               <AlertDialogDescription>
                 Seu resultado atual não fica salvo. Ao refazer, ele será perdido.
               </AlertDialogDescription>

@@ -1,23 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { EnneagramTest } from "@/features/eneagrama";
 
-const TITLE = "Teste de Eneagrama gratuito | The Self Map";
+const TITLE = "Mapa Inicial — Teste de Eneagrama gratuito | The Self Map";
+const DESCRIPTION =
+  "Descubra as motivações que fazem você reagir do jeito que reage. 162 afirmações, resultado com seu tipo, sua armadura, asas e caminho de crescimento. Gratuito.";
 
 export const Route = createFileRoute("/eneagrama")({
   head: () => ({
     meta: [
       { title: TITLE },
-      {
-        name: "description",
-        content:
-          "Um teste reflexivo de 162 afirmações para revelar seu tipo de eneagrama. Gratuito, com resultado imediato. The Self Map.",
-      },
+      { name: "description", content: DESCRIPTION },
       { property: "og:title", content: TITLE },
-      {
-        property: "og:description",
-        content:
-          "162 afirmações com 5 opções de resposta, de A a E, para mapear seu tipo, asas e direções de estresse e segurança.",
-      },
+      { property: "og:description", content: DESCRIPTION },
     ],
   }),
   component: EnneagramTest,

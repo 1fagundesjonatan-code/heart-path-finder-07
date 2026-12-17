@@ -4,6 +4,7 @@ import { Menu } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { cta, nav } from "../content";
+import { Logo } from "./logo";
 import { WaitlistCta } from "./waitlist-cta";
 
 const SCROLL_THRESHOLD = 24;
@@ -38,18 +39,6 @@ function useActiveSection(): string | null {
     return () => observer.disconnect();
   }, []);
   return active;
-}
-
-export function Logo() {
-  return (
-    <Link
-      to="/"
-      className="focus-ring flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-md text-[17px] font-semibold leading-none tracking-[-0.03em]"
-      aria-label="The Self Map, início"
-    >
-      The Self Map
-    </Link>
-  );
 }
 
 export function SiteHeader() {

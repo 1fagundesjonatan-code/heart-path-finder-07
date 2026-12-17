@@ -18,6 +18,7 @@ import { Route as ApiInngestRouteImport } from './routes/api/inngest'
 import { Route as ApiChatCompareRouteImport } from './routes/api/chat-compare'
 import { Route as ApiChatRouteImport } from './routes/api/chat'
 import { Route as AdminTheSelfAiRouteImport } from './routes/admin/the-self-ai'
+import { Route as AdminMentorIaRouteImport } from './routes/admin/mentor-ia'
 import { Route as AdminIntegracoesRouteImport } from './routes/admin/integracoes'
 import { Route as AdminChatRouteImport } from './routes/admin/chat'
 import { Route as AdminModuloRouteImport } from './routes/admin/$modulo'
@@ -72,6 +73,11 @@ const ApiChatRoute = ApiChatRouteImport.update({
 const AdminTheSelfAiRoute = AdminTheSelfAiRouteImport.update({
   id: '/the-self-ai',
   path: '/the-self-ai',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminMentorIaRoute = AdminMentorIaRouteImport.update({
+  id: '/mentor-ia',
+  path: '/mentor-ia',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminIntegracoesRoute = AdminIntegracoesRouteImport.update({
@@ -134,6 +140,7 @@ export interface FileRoutesByFullPath {
   '/admin/$modulo': typeof AdminModuloRoute
   '/admin/chat': typeof AdminChatRoute
   '/admin/integracoes': typeof AdminIntegracoesRoute
+  '/admin/mentor-ia': typeof AdminMentorIaRoute
   '/admin/the-self-ai': typeof AdminTheSelfAiRoute
   '/api/chat': typeof ApiChatRoute
   '/api/chat-compare': typeof ApiChatCompareRoute
@@ -154,6 +161,7 @@ export interface FileRoutesByTo {
   '/admin/$modulo': typeof AdminModuloRoute
   '/admin/chat': typeof AdminChatRoute
   '/admin/integracoes': typeof AdminIntegracoesRoute
+  '/admin/mentor-ia': typeof AdminMentorIaRoute
   '/admin/the-self-ai': typeof AdminTheSelfAiRoute
   '/api/chat': typeof ApiChatRoute
   '/api/chat-compare': typeof ApiChatCompareRoute
@@ -176,6 +184,7 @@ export interface FileRoutesById {
   '/admin/$modulo': typeof AdminModuloRoute
   '/admin/chat': typeof AdminChatRoute
   '/admin/integracoes': typeof AdminIntegracoesRoute
+  '/admin/mentor-ia': typeof AdminMentorIaRoute
   '/admin/the-self-ai': typeof AdminTheSelfAiRoute
   '/api/chat': typeof ApiChatRoute
   '/api/chat-compare': typeof ApiChatCompareRoute
@@ -199,6 +208,7 @@ export interface FileRouteTypes {
     | '/admin/$modulo'
     | '/admin/chat'
     | '/admin/integracoes'
+    | '/admin/mentor-ia'
     | '/admin/the-self-ai'
     | '/api/chat'
     | '/api/chat-compare'
@@ -219,6 +229,7 @@ export interface FileRouteTypes {
     | '/admin/$modulo'
     | '/admin/chat'
     | '/admin/integracoes'
+    | '/admin/mentor-ia'
     | '/admin/the-self-ai'
     | '/api/chat'
     | '/api/chat-compare'
@@ -240,6 +251,7 @@ export interface FileRouteTypes {
     | '/admin/$modulo'
     | '/admin/chat'
     | '/admin/integracoes'
+    | '/admin/mentor-ia'
     | '/admin/the-self-ai'
     | '/api/chat'
     | '/api/chat-compare'
@@ -330,6 +342,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminTheSelfAiRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/mentor-ia': {
+      id: '/admin/mentor-ia'
+      path: '/mentor-ia'
+      fullPath: '/admin/mentor-ia'
+      preLoaderRoute: typeof AdminMentorIaRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/integracoes': {
       id: '/admin/integracoes'
       path: '/integracoes'
@@ -407,6 +426,7 @@ interface AdminRouteChildren {
   AdminModuloRoute: typeof AdminModuloRoute
   AdminChatRoute: typeof AdminChatRoute
   AdminIntegracoesRoute: typeof AdminIntegracoesRoute
+  AdminMentorIaRoute: typeof AdminMentorIaRoute
   AdminTheSelfAiRoute: typeof AdminTheSelfAiRoute
   AdminIndexRoute: typeof AdminIndexRoute
   AdminClientesIdRoute: typeof AdminClientesIdRoute
@@ -421,6 +441,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminModuloRoute: AdminModuloRoute,
   AdminChatRoute: AdminChatRoute,
   AdminIntegracoesRoute: AdminIntegracoesRoute,
+  AdminMentorIaRoute: AdminMentorIaRoute,
   AdminTheSelfAiRoute: AdminTheSelfAiRoute,
   AdminIndexRoute: AdminIndexRoute,
   AdminClientesIdRoute: AdminClientesIdRoute,

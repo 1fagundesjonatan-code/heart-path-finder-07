@@ -506,3 +506,32 @@
     animation: none !important;
   }
 }
+
+/* Símbolo do Eneagrama da capa de /eneagrama: as linhas se desenham ao carregar. */
+.tsm-symbol-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tsm-symbol-line {
+    animation: tsm-draw 2600ms cubic-bezier(0.4, 0, 0.2, 1) both;
+    animation-delay: calc(var(--i, 0) * 260ms + 200ms);
+  }
+  .tsm-symbol-dot {
+    animation: tsm-fade 900ms ease-out both;
+    animation-delay: calc(var(--i, 0) * 120ms + 400ms);
+  }
+}
+@keyframes tsm-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes tsm-fade {
+  from {
+    opacity: 0;
+  }
+}
