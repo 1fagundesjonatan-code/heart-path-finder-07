@@ -20,6 +20,9 @@ export default defineConfig(({ command }) => ({
       nitro({
         preset: "vercel",
         vercel: { functions: { maxDuration: 300 } },
+        // O react-pdf (fontkit, unicode-properties, pdfkit) lê arquivos de dados ao lado do código (data.trie, .afm):
+        // ficam externos e o Nitro copia os pacotes inteiros para o node_modules da função.
+        traceDeps: ["@react-pdf/renderer*", "unicode-properties*", "fontkit*", "pdfkit*"],
         // Áudios sem hash no nome: cache público de 7 dias, sem immutable, para poder trocar o arquivo.
         routeRules: {
           "/audio/eneagrama/**": {

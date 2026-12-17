@@ -11,6 +11,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "inngest:dev": "npx inngest-cli@1.53.0 dev -u http://localhost:5173/api/inngest",
+    "mapas:spike-pdf": "MAPAS_SPIKE_DIR=docs/produto/mapas/spike vitest run src/features/mapas/pdf/partida.test.ts",
     "format": "prettier --write ."
   },
   "dependencies": {
@@ -45,6 +46,7 @@
     "@radix-ui/react-toggle": "^1.1.10",
     "@radix-ui/react-toggle-group": "^1.1.11",
     "@radix-ui/react-tooltip": "^1.2.8",
+    "@react-pdf/renderer": "4.9.2",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.2",
     "@tailwindcss/vite": "^4.2.1",
