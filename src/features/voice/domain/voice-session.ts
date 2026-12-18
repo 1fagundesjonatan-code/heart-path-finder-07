@@ -44,5 +44,5 @@ export function buildModelTurns(
 export function greetingFor(caller: VoiceCaller, isReturning: boolean): string {
   return isReturning
     ? `Oi, ${caller.firstName}, que bom te ouvir de novo. Como você está desde a nossa última conversa?`
-    : `Oi, ${caller.firstName}, aqui é o Mentor do The Self Map. Que bom que você concluiu o seu mapa. Como você está se sentindo com o resultado?`;
+    : `Oi, ${caller.firstName}, aqui é o seu Guia do The Self Map. Que bom que você concluiu o seu mapa. Como você está se sentindo com o resultado?`;
 }
