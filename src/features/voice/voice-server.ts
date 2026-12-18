@@ -35,6 +35,7 @@ const sessionRequestSchema = z.object({
   phone: z.string().regex(/^\d{10,15}$/),
   enneagramType: z.number().int().min(1).max(9).nullable(),
 });
+const historyRequestSchema = sessionRequestSchema.pick({ phone: true });
 const bindRequestSchema = z.object({
   sessionKey: z.string().uuid(),
   conversationId: z.string().min(1).max(200),
@@ -87,6 +88,25 @@ async function ensureEngine(): Promise<string> {
     speechEngine: { wsUrl, requestHeaders: { "ngrok-skip-browser-warning": "1" } },
     tts: { voiceId: MENTOR_VOICE_ID, modelId: "eleven_v4_turbo" as const },
     language: "pt",
+    // Só voz de verdade interrompe o Guia: "uhum", "tá" e afins não cortam a fala, e ele espera a pessoa terminar.
+    turn: {
+      turnEagerness: "patient" as const,
+      interruptionIgnoreTerms: [
+        "uhum",
+        "aham",
+        "hum",
+        "hmm",
+        "tá",
+        "sim",
+        "ok",
+        "certo",
+        "entendi",
+        "isso",
+        "claro",
+      ],
+      interruptionIgnoreTermLanguages: ["pt"],
+      mergeWithDefaultIgnoreTerms: true,
+    },
     auth: { enableAuth: true },
   };
   const existingId = process.env.ELEVENLABS_SPEECH_ENGINE_ID;
@@ -127,6 +147,7 @@ const MIME: Record<string, string> = {
   ".css": "text/css",
   ".json": "application/json",
   ".png": "image/png",
+  ".webp": "image/webp",
   ".ico": "image/x-icon",
   ".ttf": "font/ttf",
   ".svg": "image/svg+xml",
@@ -171,6 +192,10 @@ async function handleHttp(req: IncomingMessage, res: ServerResponse): Promise<vo
       pendingCallers.delete(input.sessionKey);
       boundCallers.set(input.conversationId, caller);
       return send(res, 200, { ok: true });
+    }
+    if (req.method === "POST" && req.url === "/api/voice/history") {
+      const input = historyRequestSchema.parse(await readJson(req));
+      return send(res, 200, { turns: memory[input.phone] ?? [] });
     }
     if (req.method === "GET" && WEB_DIR) return await serveWeb(req, res);
     send(res, 404, { error: "Não encontrado" });
