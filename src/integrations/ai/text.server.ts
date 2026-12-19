@@ -1,7 +1,7 @@
 import { createAnthropic, type AnthropicLanguageModelOptions } from "@ai-sdk/anthropic";
 import type { LanguageModel, SystemModelMessage } from "ai";
 import { getAiEnv, getAnthropicEnv, type TextEffort } from "./env.server";
-import type { TextModelId } from "./models";
+import { VOICE_TEXT_MODEL_ID, type TextModelId } from "./models";
 
 // Único arquivo que importa @ai-sdk/anthropic (ADR 0010).
 
@@ -16,6 +16,11 @@ export type TextProviderOptions = {
 
 export function textModel(id: TextModelId): LanguageModel {
   return createAnthropic({ apiKey: getAnthropicEnv().ANTHROPIC_API_KEY })(id);
+}
+
+/** Modelo da ligação de voz: rápido, sem as opções de raciocínio do Opus. */
+export function voiceTextModel(): LanguageModel {
+  return createAnthropic({ apiKey: getAnthropicEnv().ANTHROPIC_API_KEY })(VOICE_TEXT_MODEL_ID);
 }
 
 /**

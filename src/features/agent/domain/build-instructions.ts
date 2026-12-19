@@ -14,7 +14,18 @@ const WHATSAPP_CHANNEL_BLOCK = [
   "Não invente links.",
 ].join("\n");
 
-export type AgentChannel = "playground" | "whatsapp";
+const VOICE_CHANNEL_BLOCK = [
+  "Canal: ligação de voz. Tudo o que você escrever será falado em voz alta.",
+  "Responda como numa conversa ao telefone: frases curtas e naturais, no máximo 2 ou 3 frases por vez, e devolva a palavra para a pessoa com uma pergunta quando fizer sentido.",
+  "Nunca use markdown, listas, emojis, links, siglas soletradas ou números de tópicos. Escreva números por extenso quando for mais natural falar.",
+].join("\n");
+
+export type AgentChannel = "playground" | "whatsapp" | "voice";
+
+const CHANNEL_BLOCKS: Partial<Record<AgentChannel, string>> = {
+  whatsapp: WHATSAPP_CHANNEL_BLOCK,
+  voice: VOICE_CHANNEL_BLOCK,
+};
 
 export type BuildInstructionsInput = {
   version: AgentVersionPrompt;
@@ -59,7 +70,7 @@ export function buildInstructions(input: BuildInstructionsInput): string {
   const typeBlock = type === null ? UNKNOWN_TYPE_BLOCK : null;
   const knowledge = input.knowledgeAvailable ? KNOWLEDGE_BLOCK : null;
   const identity = input.identity ? formatIdentity(input.identity) : "";
-  const channel = input.channel === "whatsapp" ? WHATSAPP_CHANNEL_BLOCK : null;
+  const channel = (input.channel && CHANNEL_BLOCKS[input.channel]) || null;
   const leadFlow = input.leadFlow?.trim() || null;
   const crisis = input.crisis ? CRISIS_DIRECTIVE : null;
   const assemble = (guideBlock: string | null, exampleCount: number) =>
