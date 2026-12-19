@@ -23,12 +23,13 @@ import {
 } from "./domain/voice-session";
 import { createVoiceResponder } from "./voice-reply.server";
 
-const PORT = Number(process.env.VOICE_PORT ?? 3001);
+const PORT = Number(process.env.VOICE_PORT ?? process.env.PORT ?? 3001);
 const WS_PATH = "/ws";
 const MENTOR_VOICE_ID = "DteIEjMXUS22aWAXO1zG"; // Marcelo (biblioteca pública), até clonar a voz do Jonatan
 const BIND_WAIT_MS = 5_000;
-// shortcut: memória num arquivo local; trocar por tabela no Supabase antes de produção.
-const MEMORY_FILE = join(tmpdir(), "the-self-map-voice-memory.json");
+// shortcut: memória num arquivo (no Render, disco persistente via VOICE_MEMORY_FILE); trocar por tabela no Supabase antes de abrir ao público.
+const MEMORY_FILE =
+  process.env.VOICE_MEMORY_FILE ?? join(tmpdir(), "the-self-map-voice-memory.json");
 
 const sessionRequestSchema = z.object({
   firstName: z.string().trim().min(1).max(60),
@@ -170,6 +171,7 @@ async function serveWeb(req: IncomingMessage, res: ServerResponse): Promise<void
 // shortcut: sem login ainda, a identidade vem do app sem verificação; exigir sessão do Supabase antes de produção.
 async function handleHttp(req: IncomingMessage, res: ServerResponse): Promise<void> {
   if (req.method === "OPTIONS") return send(res, 204, {});
+  if (req.method === "GET" && req.url === "/api/voice/health") return send(res, 200, { ok: true });
   try {
     if (req.method === "POST" && req.url === "/api/voice/session") {
       const input = sessionRequestSchema.parse(await readJson(req));

@@ -1,0 +1,37 @@
+# Servidor de voz do Guia The Self Map (src/features/voice). O site continua na Vercel; aqui roda só a voz.
+# Passo a passo em docs/voice/deploy-render.md.
+services:
+  - type: web
+    name: the-self-map-voice
+    runtime: node
+    plan: starter
+    region: virginia
+    branch: main
+    buildCommand: corepack enable && pnpm install --frozen-lockfile
+    startCommand: pnpm voice:start
+    healthCheckPath: /api/voice/health
+    disk:
+      name: voice-memory
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: VOICE_MEMORY_FILE
+        value: /var/data/voice-memory.json
+      - key: PUBLIC_WS_URL
+        sync: false
+      - key: ELEVENLABS_API_KEY
+        sync: false
+      - key: ELEVENLABS_SPEECH_ENGINE_ID
+        sync: false
+      - key: VITE_SUPABASE_URL
+        sync: false
+      - key: VITE_SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false

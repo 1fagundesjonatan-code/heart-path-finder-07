@@ -12,6 +12,7 @@
     "test": "vitest run",
     "inngest:dev": "npx inngest-cli@1.53.0 dev -u http://localhost:5173/api/inngest",
     "voice:dev": "tsx --env-file=.env.local src/features/voice/voice-server.ts",
+    "voice:start": "tsx src/features/voice/voice-server.ts",
     "format": "prettier --write ."
   },
   "dependencies": {

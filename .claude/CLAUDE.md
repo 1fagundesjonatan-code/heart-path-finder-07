@@ -54,6 +54,7 @@ Ver `.env.example` (nomes sem valores).
 | `PUBLIC_WS_URL` | Servidor de voz, URL pública `wss://.../ws` (túnel ou deploy) |
 | `VOICE_PORT` | Servidor de voz, padrão 3001 |
 | `VOICE_WEB_DIR` | Opcional, pasta do export web do app Expo servida para o Expo Go |
+| `VOICE_MEMORY_FILE` | Servidor de voz, arquivo do histórico das ligações (no Render, `/var/data/voice-memory.json`, ver `docs/voice/deploy-render.md`) |
 
 No GitHub (secrets do repositório): `VERCEL_TOKEN`, `VERCEL_ORG_ID`. As variáveis do app ficam no projeto da Vercel. O build não exige as variáveis (são validadas em runtime).
 
