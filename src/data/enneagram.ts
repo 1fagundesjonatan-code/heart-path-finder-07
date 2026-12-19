@@ -1177,7 +1177,7 @@ export const types: Record<number, EnneaType> = {
     securityArrow: "Tipo 7",
   },
   2: {
-    name: "Tipo 2 — O Prestativo",
+    name: "Tipo 2 — O Ajudador",
     short: "Busca ser amado através do cuidado e da generosidade com os outros.",
     overview:
       "O Tipo 2 é movido pela conexão emocional e pelo desejo de ser necessário. É geralmente caloroso, generoso e atento às necessidades alheias, muitas vezes antes das próprias.",
