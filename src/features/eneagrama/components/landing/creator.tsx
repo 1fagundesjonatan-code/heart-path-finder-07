@@ -33,13 +33,20 @@ export function Creator() {
     <>
       <section aria-labelledby="criador-titulo" className="section-container pt-24 md:pt-36">
         <Eyebrow as="h2">
-          <span id="criador-titulo">{creator.eyebrow}</span>
+          <span id="criador-titulo">{creator.title}</span>
         </Eyebrow>
-        <div className="mt-8 flex max-w-2xl items-start gap-5">
+        <div className="mt-8 flex max-w-2xl flex-col items-start gap-5 sm:flex-row">
           <CreatorPhoto />
-          <p className="text-pretty text-[17px] leading-[1.65] text-foreground/85">
-            {creator.text}
-          </p>
+          <div className="space-y-5">
+            {creator.paragraphs.map((paragraph) => (
+              <p
+                key={paragraph}
+                className="text-pretty text-[17px] leading-[1.65] text-foreground/85"
+              >
+                {paragraph}
+              </p>
+            ))}
+          </div>
         </div>
       </section>
       <Testimonials items={testimonials} />

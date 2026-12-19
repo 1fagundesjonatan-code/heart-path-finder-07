@@ -78,9 +78,13 @@ export const sampleStatement = {
 export const highlightQuote = "162 afirmações. Porque você não cabe em 10 perguntas.";
 
 export const creator = {
-  eyebrow: "Quem criou",
+  title: "Quem Criou o The Self Map",
   initials: "JF",
-  text: "Criado por Jonatan Fagundes: eneagrama avançado, analista comportamental e practitioner em PNL. Fundador do The Self Map.",
+  paragraphs: [
+    "Jonatan Fagundes é o fundador do The Self Map. Estuda Psicanálise e Filosofia, tem formação em Eneagrama Avançado, Hipnoterapia, Análise Comportamental e Programação Neurolinguística (Practitioner em PNL).",
+    "Cada uma dessas áreas olha o ser humano de um ângulo diferente. A Psicanálise olha para o que está escondido e a Filosofia, para as grandes perguntas. O Eneagrama mostra as motivações profundas e a Análise Comportamental, o jeito de agir. A Hipnoterapia e a PNL trazem ferramentas para mudar padrões.",
+    "O The Self nasceu da convicção de que autoconhecimento não é teoria para guardar na estante. É prática, algo que se faz no dia a dia. A proposta é ajudar você a ver com clareza quem você é, por que reage como reage e o que pode mudar a partir disso. Ative o observador!!!",
+  ],
   photoAlt: "Jonatan Fagundes",
 } as const;
 
