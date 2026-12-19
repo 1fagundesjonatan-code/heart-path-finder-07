@@ -49,6 +49,11 @@ Ver `.env.example` (nomes sem valores).
 | `WHATSAPP_WEBHOOK_VERIFY_TOKEN` | Segredo, somente servidor (GET de verificação do webhook) |
 | `WHATSAPP_TOKEN_ENCRYPTION_KEY` | Segredo, somente servidor, 32 bytes em base64 (AES-256-GCM do token do negócio) |
 | `WHATSAPP_CONTACT_DAILY_LIMIT` | Servidor, respostas por contato por dia (padrão 30) |
+| `ELEVENLABS_API_KEY` | Segredo, somente servidor de voz (`pnpm voice:dev`) |
+| `ELEVENLABS_SPEECH_ENGINE_ID` | Servidor de voz; vazio na primeira vez, o servidor cria e mostra o id |
+| `PUBLIC_WS_URL` | Servidor de voz, URL pública `wss://.../ws` (túnel ou deploy) |
+| `VOICE_PORT` | Servidor de voz, padrão 3001 |
+| `VOICE_WEB_DIR` | Opcional, pasta do export web do app Expo servida para o Expo Go |
 
 No GitHub (secrets do repositório): `VERCEL_TOKEN`, `VERCEL_ORG_ID`. As variáveis do app ficam no projeto da Vercel. O build não exige as variáveis (são validadas em runtime).
 
