@@ -1,0 +1,17 @@
+# Lista de permissão: nada entra no contexto do build, só o que o Dockerfile copia.
+# Assim .env*, .git, node_modules locais, supabase/, docs, dist e o site (Vite) ficam de fora.
+*
+
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.json
+!src/features/voice/
+!src/features/agent/
+!src/integrations/
+
+# Testes e arquivos de editor dentro das pastas permitidas
+**/*.test.ts
+**/*.test.tsx
+**/.DS_Store
+**/.env*
