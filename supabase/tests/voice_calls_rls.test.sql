@@ -1,8 +1,11 @@
--- Tabelas voice_* e RPCs de analytics (migration 20261219000100).
+-- Tabelas voice_* e RPCs de analytics (migration 20261219000100; transcricao exige consentimento desde 20261221000100).
 -- Roda inteiro em uma transação e termina em ROLLBACK: não deixa dados.
 -- Cada caso emite NOTICE 'PASS ...'; qualquer falha aborta com exceção 'FAIL ...'.
 
 begin;
+
+-- isola de ligacoes reais do banco (as contagens abaixo sao exatas); desfeito no ROLLBACK final
+delete from public.voice_calls;
 
 insert into auth.users (id, email, aud, role, raw_user_meta_data)
 values
@@ -39,8 +42,9 @@ begin
   perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
   set local role service_role;
 
-  insert into public.voice_calls (conversation_id, caller_phone, first_name, enneagram_type, platform, started_at)
-  values ('conv-1', '5511988887777', 'Maria', 4, 'expo_go', now() - interval '10 minutes')
+  insert into public.voice_calls (conversation_id, caller_phone, first_name, enneagram_type, platform, started_at,
+                                  transcript_consent, consent_version)
+  values ('conv-1', '5511988887777', 'Maria', 4, 'expo_go', now() - interval '10 minutes', true, 'test-v1')
   returning id into v_call;
 
   begin
@@ -120,8 +124,10 @@ begin
   end;
 
   -- segunda ligacao do mesmo telefone, caiu sem nenhum turno
-  insert into public.voice_calls (conversation_id, caller_phone, first_name, started_at, ended_at, end_reason)
-  values ('conv-2', '5511988887777', 'Maria', now() - interval '5 minutes', now() - interval '4 minutes', 'dropped')
+  insert into public.voice_calls (conversation_id, caller_phone, first_name, started_at, ended_at, end_reason,
+                                  transcript_consent, consent_version)
+  values ('conv-2', '5511988887777', 'Maria', now() - interval '5 minutes', now() - interval '4 minutes', 'dropped',
+          true, 'test-v1')
   returning id into v_call2;
   insert into public.voice_call_transcripts (call_id, turns) values (v_call2, '[{"role":"user","content":"alo"}]');
 
