@@ -1442,6 +1442,153 @@ export type Database = {
         };
         Relationships: [];
       };
+      voice_call_transcripts: {
+        Row: {
+          call_id: string;
+          created_at: string;
+          turns: NonNullable<Json>;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          call_id: string;
+          created_at?: string;
+          turns?: NonNullable<Json>;
+          updated_at?: string;
+        };
+        Update: {
+          call_id?: string;
+          created_at?: string;
+          turns?: NonNullable<Json>;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "voice_call_transcripts_call_id_fkey";
+            columns: ["call_id"];
+            isOneToOne: true;
+            referencedRelation: "voice_calls";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      voice_call_turns: {
+        Row: {
+          call_id: string;
+          created_at: string;
+          error_code: string | null;
+          first_text_ms: number | null;
+          id: number;
+          interrupted: boolean;
+          knowledge_calls: number;
+          knowledge_ms: number;
+          model: string | null;
+          started_at: string;
+          steps: number | null;
+          total_ms: number | null;
+          turn_index: number;
+          used_knowledge_tool: boolean;
+        };
+        ComputedFields: never;
+        Insert: {
+          call_id: string;
+          created_at?: string;
+          error_code?: string | null;
+          first_text_ms?: number | null;
+          id?: never;
+          interrupted?: boolean;
+          knowledge_calls?: number;
+          knowledge_ms?: number;
+          model?: string | null;
+          started_at: string;
+          steps?: number | null;
+          total_ms?: number | null;
+          turn_index: number;
+          used_knowledge_tool?: boolean;
+        };
+        Update: {
+          call_id?: string;
+          created_at?: string;
+          error_code?: string | null;
+          first_text_ms?: number | null;
+          id?: never;
+          interrupted?: boolean;
+          knowledge_calls?: number;
+          knowledge_ms?: number;
+          model?: string | null;
+          started_at?: string;
+          steps?: number | null;
+          total_ms?: number | null;
+          turn_index?: number;
+          used_knowledge_tool?: boolean;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "voice_call_turns_call_id_fkey";
+            columns: ["call_id"];
+            isOneToOne: false;
+            referencedRelation: "voice_calls";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      voice_calls: {
+        Row: {
+          agent_version_id: number | null;
+          caller_phone: string;
+          conversation_id: string;
+          created_at: string;
+          duration_seconds: number | null;
+          end_reason: string | null;
+          ended_at: string | null;
+          enneagram_type: number | null;
+          error_code: string | null;
+          first_name: string;
+          id: string;
+          platform: string | null;
+          started_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          agent_version_id?: number | null;
+          caller_phone: string;
+          conversation_id: string;
+          created_at?: string;
+          duration_seconds?: never;
+          end_reason?: string | null;
+          ended_at?: string | null;
+          enneagram_type?: number | null;
+          error_code?: string | null;
+          first_name: string;
+          id?: string;
+          platform?: string | null;
+          started_at?: string;
+        };
+        Update: {
+          agent_version_id?: number | null;
+          caller_phone?: string;
+          conversation_id?: string;
+          created_at?: string;
+          duration_seconds?: never;
+          end_reason?: string | null;
+          ended_at?: string | null;
+          enneagram_type?: number | null;
+          error_code?: string | null;
+          first_name?: string;
+          id?: string;
+          platform?: string | null;
+          started_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "voice_calls_agent_version_id_fkey";
+            columns: ["agent_version_id"];
+            isOneToOne: false;
+            referencedRelation: "ai_agent_versions";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       whatsapp_connections: {
         Row: {
           access_token_ciphertext: string;
@@ -1889,6 +2036,7 @@ export type Database = {
           similarity: number;
         }[];
       };
+      phone_match_key: { Args: { p_phone: string }; Returns: string };
       resolve_acquisition: {
         Args: { p_landing_slug: string; p_utm: Json };
         Returns: {
@@ -1913,6 +2061,79 @@ export type Database = {
           p_utm?: Json;
         };
         Returns: number;
+      };
+      voice_anomalies: {
+        Args: {
+          p_from?: string;
+          p_limit?: number;
+          p_min_turns_per_day?: number;
+          p_threshold_ms?: number;
+          p_to?: string;
+        };
+        Returns: {
+          call_id: string;
+          conversation_id: string;
+          day: string;
+          duration_s: number;
+          error_code: string;
+          first_text_ms: number;
+          kind: string;
+          occurred_at: string;
+          turn_index: number;
+        }[];
+      };
+      voice_caller_assessment: {
+        Args: { p_phone: string };
+        Returns: {
+          completed_at: string;
+          contact_first_name: string;
+          primary_type: number;
+          scores: Json;
+          scoring_version: string;
+          wing: number;
+        }[];
+      };
+      voice_daily_summary: {
+        Args: { p_from?: string; p_to?: string };
+        Returns: {
+          avg_duration_s: number;
+          calls: number;
+          day: string;
+          duration_p50_s: number;
+          duration_p90_s: number;
+          first_text_p50_ms: number;
+          first_text_p90_ms: number;
+          first_text_p99_ms: number;
+          pct_dropped: number;
+          pct_error: number;
+          pct_turns_with_knowledge: number;
+          turns: number;
+        }[];
+      };
+      voice_recent_turns: {
+        Args: { p_exclude_conversation?: string; p_limit?: number; p_phone: string };
+        Returns: {
+          content: string;
+          role: string;
+        }[];
+      };
+      voice_slow_turns: {
+        Args: { p_from?: string; p_limit?: number; p_threshold_ms?: number; p_to?: string };
+        Returns: {
+          agent_version_id: number;
+          call_id: string;
+          conversation_id: string;
+          first_text_ms: number;
+          knowledge_calls: number;
+          knowledge_ms: number;
+          model: string;
+          started_at: string;
+          steps: number;
+          total_ms: number;
+          turn_id: number;
+          turn_index: number;
+          used_knowledge_tool: boolean;
+        }[];
       };
       whatsapp_set_agent_paused: {
         Args: { p_conversation_id: string; p_paused: boolean };

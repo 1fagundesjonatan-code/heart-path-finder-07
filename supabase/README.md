@@ -6,14 +6,14 @@ PostgreSQL 15+ (Supabase). Fase 1: fundação, CRM, aquisição, eventos, consen
 
 As migrations estão em `supabase/migrations/` e devem rodar **nesta ordem** (o prefixo de data já garante):
 
-| #   | Arquivo                                      | Conteúdo                                                                   |
-| --- | -------------------------------------------- | -------------------------------------------------------------------------- |
-| 1   | `20261124000100_foundation_roles_profiles`   | enum `app_role`, `profiles`, `user_roles`, `has_role`/`has_any_role`/`is_staff` |
-| 2   | `20261124000200_crm_acquisition`             | canais, campanhas, landing pages, `crm_contacts`, histórico, interações, tags, `marketing_spend`, trigger de signup |
-| 3   | `20261124000300_events_consents_assessments` | `event_types`, `events`, `consents`, `assessments`, `assessment_results`, `capture_lead()`, `track_event()` |
-| 4   | `20261124000400_plans_audit`                 | `plans`, `audit_log` + triggers de auditoria                               |
-| 5   | `20261124000500_admin_metrics_functions`     | `admin_dashboard_metrics`, `admin_funnel`, `admin_new_users_series`        |
-| 6   | `20261124000600_seed_catalogs`               | seed de canais de aquisição e tipos de evento                              |
+| #   | Arquivo                                      | Conteúdo                                                                                                                   |
+| --- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `20261124000100_foundation_roles_profiles`   | enum `app_role`, `profiles`, `user_roles`, `has_role`/`has_any_role`/`is_staff`                                            |
+| 2   | `20261124000200_crm_acquisition`             | canais, campanhas, landing pages, `crm_contacts`, histórico, interações, tags, `marketing_spend`, trigger de signup        |
+| 3   | `20261124000300_events_consents_assessments` | `event_types`, `events`, `consents`, `assessments`, `assessment_results`, `capture_lead()`, `track_event()`                |
+| 4   | `20261124000400_plans_audit`                 | `plans`, `audit_log` + triggers de auditoria                                                                               |
+| 5   | `20261124000500_admin_metrics_functions`     | `admin_dashboard_metrics`, `admin_funnel`, `admin_new_users_series`                                                        |
+| 6   | `20261124000600_seed_catalogs`               | seed de canais de aquisição e tipos de evento                                                                              |
 | 7   | `20261124000700_four_role_model`             | `operator` vira `collaborator`, remove `marketing`/`finance`, recria policies e métricas, grants mínimos de `service_role` |
 
 **Com Supabase CLI** (recomendado):
@@ -58,12 +58,12 @@ O último admin não pode ser removido: o trigger `user_roles_protect_last_admin
 
 ## Papéis
 
-| Papel          | Rótulo        | Escopo                                                                                     |
-| -------------- | ------------- | ------------------------------------------------------------------------------------------ |
-| `admin`        | Administrador | Dono. Acesso total. Único que concede/revoga papéis, escreve em `plans` e `event_types`, apaga contatos, campanhas, canais, landings e tags, e lê `audit_log` |
+| Papel          | Rótulo        | Escopo                                                                                                                                                                         |
+| -------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `admin`        | Administrador | Dono. Acesso total. Único que concede/revoga papéis, escreve em `plans` e `event_types`, apaga contatos, campanhas, canais, landings e tags, e lê `audit_log`                  |
 | `collaborator` | Colaborador   | Equipe interna. `is_staff()`: todo o painel `/admin` exceto Configurações (usuários e papéis). Lê e escreve CRM, aquisição e gasto de marketing; lê planos, eventos e métricas |
-| `partner`      | Profissional  | Terapeuta/psicólogo. Não é staff. Acesso a clientes só por compartilhamento (Fase 5) |
-| `client`       | Cliente       | Usuário final. Só os próprios dados                                                        |
+| `partner`      | Profissional  | Terapeuta/psicólogo. Não é staff. Acesso a clientes só por compartilhamento (Fase 5)                                                                                           |
+| `client`       | Cliente       | Usuário final. Só os próprios dados                                                                                                                                            |
 
 `is_staff()` = admin ou collaborator. Um usuário pode acumular papéis (ex.: collaborator que também é client).
 
@@ -71,14 +71,14 @@ O último admin não pode ser removido: o trigger `user_roles_protect_last_admin
 
 O projeto Supabase concede a `service_role` só `TRUNCATE`/`REFERENCES`/`TRIGGER` em tabela nova (sem DML), e a migration 0700 reduz a isto:
 
-| Objeto                                | Privilégio                  | Por quê                                                                   |
-| ------------------------------------- | --------------------------- | ------------------------------------------------------------------------- |
-| `capture_lead()`, `track_event()`     | EXECUTE                     | Captura pública pela server function. São `security definer`, sem grant de tabela |
-| `events`, `consents`                  | SELECT, INSERT              | Ledger append-only                                                        |
-| `audit_log`                           | SELECT                      | Leitura pelo servidor                                                     |
-| `assessments`                         | SELECT, INSERT, UPDATE      | Servidor cria, conclui e vincula o teste ao usuário                       |
-| `assessment_results`                  | SELECT, INSERT              | Servidor grava o resultado ao concluir                                    |
-| `user_roles` e demais tabelas         | nenhum                      | Papel só muda por admin autenticado (`granted_by`, auditoria) ou como `postgres` no SQL Editor |
+| Objeto                            | Privilégio             | Por quê                                                                                        |
+| --------------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------- |
+| `capture_lead()`, `track_event()` | EXECUTE                | Captura pública pela server function. São `security definer`, sem grant de tabela              |
+| `events`, `consents`              | SELECT, INSERT         | Ledger append-only                                                                             |
+| `audit_log`                       | SELECT                 | Leitura pelo servidor                                                                          |
+| `assessments`                     | SELECT, INSERT, UPDATE | Servidor cria, conclui e vincula o teste ao usuário                                            |
+| `assessment_results`              | SELECT, INSERT         | Servidor grava o resultado ao concluir                                                         |
+| `user_roles` e demais tabelas     | nenhum                 | Papel só muda por admin autenticado (`granted_by`, auditoria) ou como `postgres` no SQL Editor |
 
 Listar usuários (`auth.admin.listUsers`) usa a API do Auth e não depende de grant de tabela. Tabelas novas nascem sem acesso para `anon`, `authenticated` e `service_role` (default privileges zerados): cada migration concede explicitamente o que precisa.
 
@@ -205,12 +205,12 @@ Usa o papel `partner` (profissional) já existente em `app_role`: lê só as pr�
 
 ## Trade-offs
 
-| Escolha                                       | Ganho                                                          | Custo                                                                 |
-| --------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------- |
-| Captura via service role + funções, sem anon  | Superfície de ataque mínima, validação e atomicidade no banco  | Exige server function e a chave de serviço no servidor                |
-| Catálogo `event_types` em vez de CHECK        | Novo evento sem ALTER numa tabela grande; mapeia estágio/funil | Um lookup de PK por insert (barato)                                   |
-| `events` append-only por GRANT, sem trigger   | FKs `set null` continuam funcionando (LGPD)                    | `postgres`/SQL Editor ainda consegue alterar (é o esperado)           |
-| Sem `test_answer` por resposta                | ~160x menos escrita                                            | Sem análise por pergunta em tempo real (dá para derivar de `answers`) |
-| Consentimento como ledger, sem IP             | Minimização LGPD, histórico auditável                          | Estado vigente exige "última linha por tipo" (índice cobre)           |
-| Cascata ao apagar usuário                     | Exclusão LGPD simples e completa                               | Lead que vira usuário e depois apaga a conta some das métricas        |
-| `bigint identity` nos IDs internos            | Menor e mais rápido que UUID                                   | IDs sequenciais; por isso nada disso é exposto sem RLS                |
+| Escolha                                      | Ganho                                                          | Custo                                                                 |
+| -------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Captura via service role + funções, sem anon | Superfície de ataque mínima, validação e atomicidade no banco  | Exige server function e a chave de serviço no servidor                |
+| Catálogo `event_types` em vez de CHECK       | Novo evento sem ALTER numa tabela grande; mapeia estágio/funil | Um lookup de PK por insert (barato)                                   |
+| `events` append-only por GRANT, sem trigger  | FKs `set null` continuam funcionando (LGPD)                    | `postgres`/SQL Editor ainda consegue alterar (é o esperado)           |
+| Sem `test_answer` por resposta               | ~160x menos escrita                                            | Sem análise por pergunta em tempo real (dá para derivar de `answers`) |
+| Consentimento como ledger, sem IP            | Minimização LGPD, histórico auditável                          | Estado vigente exige "última linha por tipo" (índice cobre)           |
+| Cascata ao apagar usuário                    | Exclusão LGPD simples e completa                               | Lead que vira usuário e depois apaga a conta some das métricas        |
+| `bigint identity` nos IDs internos           | Menor e mais rápido que UUID                                   | IDs sequenciais; por isso nada disso é exposto sem RLS                |

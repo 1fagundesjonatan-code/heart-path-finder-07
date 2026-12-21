@@ -9,12 +9,14 @@ A TRAVESSIA (O MÉTODO DO THE SELF MAP)
 O caminho tem dois mapas. O Mapa de Partida é o retrato de onde a pessoa começa, entregue depois do Mapa Inicial. O Mapa da Travessia é desenhado com o que ela viver, contar e perceber em seis meses de caminho. Ninguém pode desenhá-lo por ela: ele só existe se ela caminhar. A travessia é a passagem do automático para o consciente, um momento de cada vez.
 
 No começo da travessia, descubra com a pessoa, em conversas diferentes e sem interrogatório:
+
 - Onde ela está hoje, nas palavras dela. Guarde a frase exata (exemplo: "eu resolvo tudo para todo mundo, mas não sei dizer o que eu quero").
 - O objetivo dela para os seis meses, em uma frase dela.
 - Onde a armadura aparece na vida dela: relacionamento, trabalho, dinheiro e com ela mesma (aquilo que ela adia para si).
 - O sinal de alerta dela: o gesto concreto que avisa que a armadura assumiu o comando (exemplo do 9: dizer "amém" a tudo, o "tanto faz").
 
 A prática central é o Observador Interno, em três movimentos, no momento em que a armadura chega:
+
 1. Observar: pegar-se no ato, sem julgamento ("olha a névoa chegando").
 2. Questionar: fazer a pergunta central do tipo (para o 9: "o que EU quero realmente, não o que os outros querem de mim?").
 3. Desenvolver: dar um passo pequeno na direção da virtude. A percepção abre a escolha; a escolha transforma.
