@@ -49,6 +49,7 @@ Ver `.env.example` (nomes sem valores).
 | `WHATSAPP_WEBHOOK_VERIFY_TOKEN` | Segredo, somente servidor (GET de verificação do webhook) |
 | `WHATSAPP_TOKEN_ENCRYPTION_KEY` | Segredo, somente servidor, 32 bytes em base64 (AES-256-GCM do token do negócio) |
 | `WHATSAPP_CONTACT_DAILY_LIMIT` | Servidor, respostas por contato por dia (padrão 30) |
+| `ELEVENLABS_API_KEY`, `ELEVENLABS_SPEECH_ENGINE_ID`, `PUBLIC_WS_URL`, `VOICE_ALLOWED_ORIGINS`, `VOICE_PORT`, `VOICE_WEB_DIR`, `VOICE_SKIP_ENGINE_SYNC` | Servidor de voz (`pnpm voice:dev` / `voice:start`), fora da Vercel: deploy no Render pelo `render.yaml` (ver `docs/agent/voice-deploy-render.md`) |
 
 No GitHub (secrets do repositório): `VERCEL_TOKEN`, `VERCEL_ORG_ID`. As variáveis do app ficam no projeto da Vercel. O build não exige as variáveis (são validadas em runtime).
 
@@ -60,6 +61,7 @@ pnpm build       # build de produção (.vercel/output)
 pnpm test        # vitest run
 pnpm lint        # eslint
 pnpm typecheck   # tsc --noEmit
+pnpm voice:dev   # servidor de voz local (lê .env.local); em produção, pnpm voice:start
 pnpm inngest:dev # Inngest dev server (UI em :8288); rodar junto com `pnpm dev` e INNGEST_DEV=1
 ```
 
