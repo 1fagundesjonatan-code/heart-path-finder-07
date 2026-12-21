@@ -18,3 +18,13 @@ export function transportDiagnosticsOf(error: PostgrestFailure): TransportDiagno
   const causeCode = CAUSE_CODE_PATTERN.exec(error.details ?? "")?.[1];
   return { ...(errorName && { errorName }), ...(causeCode && { causeCode }) };
 }
+
+/**
+ * A gravação que falhou com este código vale tentar de novo? Sim: falha de transporte (`unknown`, sem
+ * código do Postgres), conexão (08), serialização/deadlock (40), falta de recurso (53), reinício do
+ * banco (57) e `PGRST000-003` (sem conexão com o banco). Não: violação de constraint, tipo, permissão
+ * ou contrato (22, 23, 42, outros `PGRST`): repetir dá o mesmo erro.
+ */
+export function isTransientStoreCode(code: string): boolean {
+  return /^(unknown$|08|40|53|57|PGRST00[0-3]$)/.test(code);
+}

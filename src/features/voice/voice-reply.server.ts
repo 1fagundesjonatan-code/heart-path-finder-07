@@ -11,10 +11,22 @@ import { buildInstructions } from "@/features/agent/domain/build-instructions";
 import { CRISIS_RESPONSE, detectCrisisSignals } from "@/features/agent/domain/crisis";
 import { identitySchema } from "@/features/agent/domain/identity";
 import { createSearchKnowledgeTool } from "@/features/agent/knowledge/search.server";
-import { withKnowledgeDeadline, type KnowledgeToolTiming } from "./voice-knowledge-tool.server";
+import {
+  withKnowledgeDeadline,
+  type KnowledgeSearchCache,
+  type KnowledgeToolTiming,
+} from "./voice-knowledge-tool.server";
 import { VOICE_TEXT_MODEL_ID } from "@/integrations/ai/models";
+import { timeNoticeBlock, type TimeNotice } from "./domain/call-limits";
 import { readOrFallback } from "./domain/with-timeout";
 import { errorCodeOf, type TurnMetrics } from "./domain/voice-call-records";
+import {
+  createTurnGuardOutcome,
+  guardTurn,
+  statusCodeOf,
+  type TurnGuardOutcome,
+  turnGuardErrorCode,
+} from "./domain/turn-guard";
 import type { VoiceCaller, VoiceTurn } from "./domain/voice-session";
 
 /**
@@ -23,7 +35,7 @@ import type { VoiceCaller, VoiceTurn } from "./domain/voice-session";
  * 2 x o prazo da busca antes do primeiro texto; com 2 e sem o `toolChoice: "none"` um segundo
  * pedido de busca terminaria o turno sem fala nenhuma.
  */
-const MAX_STEPS = 2;
+export const MAX_STEPS = 2;
 const MAX_OUTPUT_TOKENS = 400;
 const INSTRUCTIONS_MAX_CHARS = 32_000;
 const VERSION_CACHE_TTL_MS = 60_000;
@@ -33,6 +45,11 @@ const VERSION_FAILURE_BACKOFF_MS = 10_000;
 /** Voz precisa do menor tempo até o primeiro trecho: raciocínio no mínimo (o Sonnet 5.5 não desliga o raciocínio). */
 const VOICE_EFFORT = "low";
 const typeGuidesSchema = z.record(z.string(), z.string());
+
+/** Do segundo passo em diante (índice 1, a partir de 0) as ferramentas ficam desligadas: o modelo só fala. */
+export function toolsOffAfterFirstStep({ stepNumber }: { stepNumber: number }) {
+  return stepNumber >= 1 ? ({ toolChoice: "none" } as const) : undefined;
+}
 
 async function fetchActiveVersion(admin: SupabaseClient<Database>) {
   const { data, error } = await admin
@@ -76,6 +93,7 @@ export function callerBlock(
   caller: VoiceCaller,
   isReturning: boolean,
   enneagramType: number | null,
+  timeNotice: TimeNotice | null = null,
 ): string {
   const call = isReturning
     ? `Você está numa ligação com ${caller.firstName}. Vocês já conversaram antes: as mensagens anteriores desta conversa são das ligações passadas.`
@@ -89,7 +107,7 @@ export function callerBlock(
           "Se a pessoa disser o tipo, use o que ela disse no resto da ligação. Se não fez ou não sabe, siga a conversa sem tipo e não insista.",
         ].join(" ")
       : `O tipo do Eneagrama de ${caller.firstName} é o ${enneagramType}, segundo o resultado do teste que a pessoa fez no The Self Map. Use esse tipo e o guia dele.`;
-  return `${call} ${type}`;
+  return [call, type, timeNoticeBlock(timeNotice)].filter(Boolean).join(" ");
 }
 
 /** Ganchos que o servidor de voz usa para gravar métricas; devem ser síncronos e nunca lançar. */
@@ -103,6 +121,8 @@ type ReplyInput = {
   /** Tipo do resultado do teste (servidor); `null` quando desconhecido. */
   enneagramType: number | null;
   isReturning: boolean;
+  /** Relógio da ligação (30 min): `warn_now` no primeiro turno depois dos 27 min, depois `already_warned`. */
+  timeNotice?: TimeNotice | null;
   turns: readonly VoiceTurn[];
   signal: AbortSignal;
   hooks: VoiceReplyHooks;
@@ -115,6 +135,8 @@ type TurnProbe = {
   model: string | null;
   errorCode: string | null;
   knowledge: { current: KnowledgeToolTiming };
+  /** Buscas já feitas no turno: a nova tentativa do modelo reaproveita em vez de buscar (e cobrar) de novo. */
+  knowledgeCache: KnowledgeSearchCache;
 };
 
 function snapshotMetrics(
@@ -122,6 +144,7 @@ function snapshotMetrics(
   startedAt: Date,
   t0: number,
   interrupted: boolean,
+  outcome: TurnGuardOutcome,
 ): TurnMetrics {
   return {
     startedAt,
@@ -133,6 +156,9 @@ function snapshotMetrics(
     interrupted,
     errorCode: probe.errorCode,
     model: probe.model,
+    filler: outcome.filler,
+    retried: outcome.retried,
+    recovered: outcome.recovery,
   };
 }
 
@@ -144,7 +170,13 @@ function snapshotMetrics(
 export function createVoiceResponder(admin: SupabaseClient<Database>) {
   const loadActiveVersion = createActiveVersionLoader(admin);
 
-  async function* streamReply(input: ReplyInput, probe: TurnProbe, t0: number) {
+  /** Uma tentativa do modelo para o turno. Lança se o provedor falhar (o `textStream` sozinho engoliria o erro). */
+  async function* streamReply(
+    input: ReplyInput,
+    signal: AbortSignal,
+    probe: TurnProbe,
+    t0: number,
+  ) {
     const lastUser = [...input.turns].reverse().find((turn) => turn.role === "user");
     if (lastUser && detectCrisisSignals(lastUser.content)) {
       probe.firstTextMs = Math.round(performance.now() - t0);
@@ -163,11 +195,17 @@ export function createVoiceResponder(admin: SupabaseClient<Database>) {
 
     const guides = typeGuidesSchema.safeParse(version.type_guides);
     const identity = identitySchema.safeParse(version.identity);
-    const variable = callerBlock(input.caller, input.isReturning, input.enneagramType);
+    const variable = callerBlock(
+      input.caller,
+      input.isReturning,
+      input.enneagramType,
+      input.timeNotice ?? null,
+    );
     probe.model = VOICE_TEXT_MODEL_ID;
+    let streamError: unknown = null;
     const result = streamText({
       model: voiceTextModel(),
-      abortSignal: input.signal,
+      abortSignal: signal,
       instructions: buildCachedInstructions(
         buildInstructions({
           version: { persona: version.persona, typeGuides: guides.success ? guides.data : {} },
@@ -187,11 +225,18 @@ export function createVoiceResponder(admin: SupabaseClient<Database>) {
             searchKnowledge: withKnowledgeDeadline(
               createSearchKnowledgeTool(admin, { agent_version_id: version.id }),
               probe.knowledge,
+              undefined,
+              probe.knowledgeCache,
             ),
           }
         : undefined,
       stopWhen: isStepCount(MAX_STEPS),
-      prepareStep: ({ stepNumber }) => (stepNumber >= 1 ? { toolChoice: "none" } : undefined),
+      prepareStep: toolsOffAfterFirstStep,
+      // as novas tentativas são da guarda do turno (uma só, com prazo); o retry interno do SDK somaria espera por cima
+      maxRetries: 0,
+      onError: ({ error }) => {
+        streamError = error;
+      },
       maxOutputTokens: MAX_OUTPUT_TOKENS,
       providerOptions: buildTextProviderOptions(VOICE_EFFORT),
       onStepEnd: () => {
@@ -203,6 +248,7 @@ export function createVoiceResponder(admin: SupabaseClient<Database>) {
       probe.firstTextMs ??= Math.round(performance.now() - t0);
       yield chunk;
     }
+    if (streamError) throw streamError;
   }
 
   return async function* respond(input: ReplyInput): AsyncGenerator<string> {
@@ -214,15 +260,24 @@ export function createVoiceResponder(admin: SupabaseClient<Database>) {
       model: null,
       errorCode: null,
       knowledge: { current: { calls: 0, totalMs: 0 } },
+      knowledgeCache: new Map(),
     };
+    const outcome = createTurnGuardOutcome();
     try {
-      yield* streamReply(input, probe, t0);
-    } catch (error) {
-      // abortar é a pessoa falando por cima, não falha; o resto vira error_code (só o nome do erro)
-      if (!input.signal.aborted) probe.errorCode = errorCodeOf(error);
-      throw error;
+      yield* guardTurn({
+        signal: input.signal,
+        outcome,
+        start: (signal) => streamReply(input, signal, probe, t0),
+        onAttemptFailed: (error, attempt) =>
+          console.error("voz: falha do modelo no turno", {
+            attempt,
+            errorCode: errorCodeOf(error),
+            statusCode: statusCodeOf(error),
+          }),
+      });
     } finally {
-      const metrics = snapshotMetrics(probe, startedAt, t0, input.signal.aborted);
+      probe.errorCode = probe.errorCode ?? turnGuardErrorCode(outcome);
+      const metrics = snapshotMetrics(probe, startedAt, t0, input.signal.aborted, outcome);
       console.info("voz: turno", {
         firstTextMs: metrics.firstTextMs,
         totalMs: metrics.totalMs,
@@ -231,6 +286,9 @@ export function createVoiceResponder(admin: SupabaseClient<Database>) {
         knowledgeMs: metrics.knowledgeMs,
         steps: metrics.steps,
         interrupted: metrics.interrupted,
+        filler: outcome.filler,
+        retried: outcome.retried,
+        recovery: outcome.recovery,
         errorCode: metrics.errorCode,
       });
       input.hooks.onTurn(metrics);

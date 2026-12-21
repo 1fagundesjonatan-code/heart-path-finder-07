@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { transportDiagnosticsOf } from "./store-failure";
+import { isTransientStoreCode, transportDiagnosticsOf } from "./store-failure";
 
 const details = [
   "TypeError: fetch failed",
@@ -35,4 +35,16 @@ describe("transportDiagnosticsOf", () => {
   test("devolve vazio com campos ausentes", () => {
     expect(transportDiagnosticsOf({})).toEqual({});
   });
+});
+
+describe("isTransientStoreCode", () => {
+  test.each(["unknown", "08006", "40001", "40P01", "53300", "57P01", "PGRST000", "PGRST002"])(
+    "%s vale repetir",
+    (code) => expect(isTransientStoreCode(code)).toBe(true),
+  );
+
+  test.each(["23505", "23514", "42501", "22P02", "PGRST116", "PGRST301", ""])(
+    "%s não vale repetir",
+    (code) => expect(isTransientStoreCode(code)).toBe(false),
+  );
 });

@@ -1,11 +1,14 @@
 import { describe, expect, test } from "vitest";
 import {
   ipRateKey,
+  isCallsPaused,
   isNgrokUrl,
   isPhoneDataEnabled,
   parseAllowedOrigins,
   resolveClientIp,
   resolveCorsOrigin,
+  resolvePhoneHashKey,
+  ENGINE_BOOT_RETRY_DELAYS_MS,
   resolvePort,
 } from "./voice-config";
 
@@ -160,5 +163,38 @@ describe("resolveClientIp", () => {
   });
   test("sem nenhum IP válido, usa um valor fixo", () => {
     expect(resolveClientIp({}, undefined)).toBe("unknown");
+  });
+});
+
+describe("isCallsPaused", () => {
+  test("só o valor exato true pausa", () => {
+    expect(isCallsPaused({ VOICE_CALLS_PAUSED: "true" })).toBe(true);
+    for (const value of ["false", "TRUE", "1", "", " true", undefined]) {
+      expect(isCallsPaused({ VOICE_CALLS_PAUSED: value })).toBe(false);
+    }
+    expect(isCallsPaused({})).toBe(false);
+  });
+});
+
+describe("resolvePhoneHashKey", () => {
+  test("aceita chave de 32 caracteres ou mais (com trim)", () => {
+    const key = "a".repeat(64);
+    expect(resolvePhoneHashKey({ VOICE_PHONE_HASH_KEY: ` ${key} ` })).toBe(key);
+    expect(resolvePhoneHashKey({ VOICE_PHONE_HASH_KEY: "b".repeat(32) })).toBe("b".repeat(32));
+  });
+
+  test("ausente, vazia ou curta vale como sem chave", () => {
+    expect(resolvePhoneHashKey({})).toBeNull();
+    expect(resolvePhoneHashKey({ VOICE_PHONE_HASH_KEY: "" })).toBeNull();
+    expect(resolvePhoneHashKey({ VOICE_PHONE_HASH_KEY: "c".repeat(31) })).toBeNull();
+  });
+});
+
+describe("subida do Speech Engine (D-08)", () => {
+  test("5 tentativas em até ~60 s", () => {
+    expect(ENGINE_BOOT_RETRY_DELAYS_MS).toHaveLength(4);
+    const total = ENGINE_BOOT_RETRY_DELAYS_MS.reduce((sum, ms) => sum + ms, 0);
+    expect(total).toBeGreaterThan(40_000);
+    expect(total).toBeLessThanOrEqual(60_000);
   });
 });

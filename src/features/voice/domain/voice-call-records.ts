@@ -20,6 +20,12 @@ export type TurnMetrics = {
   interrupted: boolean;
   errorCode: string | null;
   model: string | null;
+  /** A guarda anti-silêncio falou uma frase de espera neste turno. */
+  filler: boolean;
+  /** O modelo foi chamado de novo depois de uma falha. */
+  retried: boolean;
+  /** O turno acabou na frase de recuperação: por prazo ou por erro do modelo. `null` = não precisou. */
+  recovered: "timeout" | "model_error" | null;
 };
 
 /** O que o Speech Engine contou sobre o fim da ligação. */
@@ -28,15 +34,18 @@ export type CallEndSignals = {
   cleanClose: boolean;
   /** `onError` disparou durante a ligação (erro de protocolo ou de WebSocket). */
   sessionError: boolean;
+  /** O servidor encerrou por conta própria (duração máxima): despedida falada e sessão fechada. */
+  serverEnded?: boolean;
 };
 
 export const SESSION_ERROR_CODE = "speech_engine_error";
 
 /**
  * Regra do `end_reason`, a partir dos eventos reais do Speech Engine:
- * - `close` (encerramento limpo) -> `user_hangup`. O Guia não tem ferramenta de encerrar a
- *   ligação e o protocolo não diz quem fechou, então toda saída limpa vem do app: a pessoa desligou.
- *   `completed` fica reservado para o dia em que o servidor puder encerrar por conta própria.
+ * - o servidor encerrou pela duração máxima (despedida e `session.close()`) -> `completed`, mesmo
+ *   que o fechamento volte como queda de WebSocket.
+ * - `close` (encerramento limpo) -> `user_hangup`. O protocolo não diz quem fechou, então toda saída
+ *   limpa que não foi iniciada pelo servidor vem do app: a pessoa desligou.
  * - WebSocket caiu sem `close` e houve `onError` -> `error` (`speech_engine_error`).
  * - WebSocket caiu sem `close` e sem erro -> `dropped` (rede, app em segundo plano, túnel).
  * Falha de resposta isolada fica em `voice_call_turns.error_code`; não muda o fim da ligação.
@@ -45,6 +54,7 @@ export function resolveEndReason(signals: CallEndSignals): {
   endReason: CallEndReason;
   errorCode: string | null;
 } {
+  if (signals.serverEnded) return { endReason: "completed", errorCode: null };
   if (signals.cleanClose) return { endReason: "user_hangup", errorCode: null };
   if (signals.sessionError) return { endReason: "error", errorCode: SESSION_ERROR_CODE };
   return { endReason: "dropped", errorCode: null };
@@ -68,6 +78,14 @@ export function createTurnCounter(): { next(): number } {
   };
 }
 
+/**
+ * Colunas `voice_calls.transcript_consent` e `consent_version`. Consentimento = versão do texto aceito:
+ * sem versão não há consentimento (o banco exige `consent_version` quando `transcript_consent` é true).
+ */
+export function buildConsentColumns(consentVersion: string | null) {
+  return { transcript_consent: consentVersion !== null, consent_version: consentVersion };
+}
+
 export function buildCallInsert(input: {
   conversationId: string;
   caller: VoiceCaller;
@@ -75,8 +93,11 @@ export function buildCallInsert(input: {
   enneagramType: number | null;
   platform: VoicePlatform | null;
   startedAt: Date;
+  /** Versão do texto de aceite da transcrição; `null` = sem consentimento. */
+  consentVersion: string | null;
 }) {
   return {
+    ...buildConsentColumns(input.consentVersion),
     conversation_id: input.conversationId,
     caller_phone: input.caller.key,
     first_name: input.caller.firstName,
@@ -100,6 +121,9 @@ export function buildTurnInsert(callId: string, turnIndex: number, metrics: Turn
     interrupted: metrics.interrupted,
     error_code: metrics.errorCode,
     model: metrics.model,
+    filler: metrics.filler,
+    retried: metrics.retried,
+    recovered: metrics.recovered,
   };
 }
 

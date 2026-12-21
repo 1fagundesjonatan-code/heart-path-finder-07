@@ -31,18 +31,9 @@ export async function searchKnowledge(
     abortSignal,
   });
 
-  const rpc = supabase.rpc("match_ai_knowledge", {
-    p_query_embedding: toVectorLiteral(embedding),
-    p_match_count: MATCH_COUNT,
-    p_min_similarity: MIN_SIMILARITY,
-  });
-  const { data, error } = await (abortSignal ? rpc.abortSignal(abortSignal) : rpc);
-  if (error) {
-    console.error("searchKnowledge: falha na busca vetorial", { code: error.code });
-    throw new Error("Não foi possível consultar a base de conhecimento.", { cause: error });
-  }
-
-  await recordUsage({
+  // O embedding já foi cobrado: registra o uso agora, em paralelo ao RPC, para valer mesmo se a busca
+  // for abortada (prazo da voz) ou falhar depois.
+  const usageWrite = recordUsage({
     ...usage,
     feature: "embedding",
     model: EMBEDDING_MODEL_ID,
@@ -50,6 +41,27 @@ export async function searchKnowledge(
     input_tokens: embedUsage.tokens,
     latency_ms: Date.now() - startedAt,
   });
+
+  let data;
+  try {
+    const rpc = supabase.rpc("match_ai_knowledge", {
+      p_query_embedding: toVectorLiteral(embedding),
+      p_match_count: MATCH_COUNT,
+      p_min_similarity: MIN_SIMILARITY,
+    });
+    const response = await (abortSignal ? rpc.abortSignal(abortSignal) : rpc);
+    if (response.error) {
+      // abortada de propósito (prazo, interrupção) não é falha da base
+      const log = abortSignal?.aborted ? console.warn : console.error;
+      log("searchKnowledge: falha na busca vetorial", { code: response.error.code });
+      throw new Error("Não foi possível consultar a base de conhecimento.", {
+        cause: response.error,
+      });
+    }
+    data = response.data;
+  } finally {
+    await usageWrite;
+  }
 
   return {
     results: data.map((row) => ({

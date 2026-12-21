@@ -1,4 +1,13 @@
 import {
+  callTimeStatus,
+  MAX_CALL_MS,
+  SILENT_CLOSE_GRACE_MS,
+  type CallTimeStatus,
+  type TimeNotice,
+} from "./domain/call-limits";
+import { retryWithBackoff } from "./domain/retry";
+import { isTransientStoreCode } from "./domain/store-failure";
+import {
   createTurnCounter,
   resolveEndReason,
   type CallEndSignals,
@@ -16,6 +25,8 @@ import { VoiceStoreError, type VoiceCallsRepository } from "./voice-calls.reposi
 import type { VoiceReplyHooks } from "./voice-reply.server";
 
 const BIND_POLL_MS = 100;
+/** Espera antes da 2ª e da 3ª tentativa de uma gravação (até 3 tentativas): cobre um soluço de rede sem segurar o fechamento. */
+export const STORE_RETRY_DELAYS_MS: readonly number[] = [250, 750];
 
 type CallEntry = {
   conversationId: string;
@@ -30,13 +41,25 @@ type CallEntry = {
   agentVersionRecorded: boolean;
   transcript: SpeechTranscript | null;
   signals: CallEndSignals;
+  /** A pessoa aceitou gravar a transcrição; sem isso só as métricas são gravadas. */
+  consent: boolean;
+  startedAtMs: number;
+  /** Já houve um turno com o aviso de "faltam minutos" para o modelo. */
+  hasWarned: boolean;
+  limitTimer: ReturnType<typeof setTimeout> | null;
 };
 
 /** Registra a falha sem telefone, nome nem conteúdo e segue: métrica nunca derruba nem atrasa a ligação. */
-function logStoreFailure(context: string, conversationId: string, error: unknown): void {
+function logStoreFailure(
+  context: string,
+  conversationId: string,
+  error: unknown,
+  attempts: number,
+): void {
   console.error("voz: falha ao gravar métrica", {
     context,
     conversationId,
+    attempts,
     name: error instanceof Error ? error.name : "unknown",
     code: error instanceof VoiceStoreError ? error.code : undefined,
     ...(error instanceof VoiceStoreError ? error.transport : {}),
@@ -53,12 +76,20 @@ export type VoiceCallTrackerOptions = {
    * login. Desligado: nada disso é lido (memória `[]`, tipo `null`); a gravação da ligação segue.
    */
   phoneDataEnabled: boolean;
+  /** Esperas entre as tentativas de gravação; `[]` desliga a retentativa. Padrão: `STORE_RETRY_DELAYS_MS`. */
+  retryDelaysMs?: readonly number[];
+  /**
+   * Passou `MAX_CALL_MS` mais a folga sem a pessoa falar de novo: o Guia só fala em resposta a um
+   * turno, então quem fecha a sessão é o servidor. Quem chama fecha o WebSocket e marca `markServerEnded`.
+   */
+  onSilentLimit?: (conversationId: string) => void;
 };
 
 export function createVoiceCallTracker(
   repository: VoiceCallsRepository,
   options: VoiceCallTrackerOptions,
 ) {
+  const retryDelaysMs = options.retryDelaysMs ?? STORE_RETRY_DELAYS_MS;
   const calls = new Map<string, CallEntry>();
   /** Gravações em andamento, para o desligamento esperar por elas. */
   const pendingWrites = new Set<Promise<unknown>>();
@@ -73,26 +104,44 @@ export function createVoiceCallTracker(
     if (entry) calls.set(conversationId, { ...entry, ...patch });
   }
 
-  function guarded<T>(
+  /**
+   * Roda a gravação com até 1 + `retryDelaysMs.length` tentativas (só para falha transitória: rede,
+   * conexão, deadlock; constraint e permissão sobem na hora). No fim, erro no log e `fallback`: nunca lança.
+   */
+  async function guarded<T>(
     conversationId: string,
     context: string,
     fallback: T,
-    task: Promise<T>,
+    task: () => Promise<T>,
   ): Promise<T> {
-    return task.catch((error: unknown) => {
-      logStoreFailure(context, conversationId, error);
+    let attempts = 1;
+    try {
+      return await retryWithBackoff(task, {
+        delaysMs: retryDelaysMs,
+        shouldRetry: (error) =>
+          !(error instanceof VoiceStoreError) || isTransientStoreCode(error.code),
+        onRetry: (error, attempt) => {
+          attempts = attempt + 1;
+          console.warn("voz: gravação falhou, tentando de novo", {
+            context,
+            conversationId,
+            attempt,
+            name: error instanceof Error ? error.name : "unknown",
+            code: error instanceof VoiceStoreError ? error.code : undefined,
+          });
+        },
+      });
+    } catch (error) {
+      logStoreFailure(context, conversationId, error, attempts);
       return fallback;
-    });
+    }
   }
 
   function persistTurn(entry: CallEntry, turnIndex: number, metrics: TurnMetrics): void {
     track(
       entry.callId.then(async (callId) => {
         if (!callId) return;
-        await guarded(
-          entry.conversationId,
-          "recordTurn",
-          undefined,
+        await guarded(entry.conversationId, "recordTurn", undefined, () =>
           repository.recordTurn(callId, turnIndex, metrics),
         );
       }),
@@ -103,30 +152,42 @@ export function createVoiceCallTracker(
     track(
       entry.callId.then(async (callId) => {
         if (!callId) return;
-        await guarded(
-          entry.conversationId,
-          "setAgentVersion",
-          undefined,
+        await guarded(entry.conversationId, "setAgentVersion", undefined, () =>
           repository.setAgentVersion(callId, agentVersionId),
         );
       }),
     );
   }
 
+  function silentLimitTimer(conversationId: string): ReturnType<typeof setTimeout> {
+    const timer = setTimeout(
+      () => options.onSilentLimit?.(conversationId),
+      MAX_CALL_MS + SILENT_CLOSE_GRACE_MS,
+    );
+    timer.unref();
+    return timer;
+  }
+
   return {
+    /** Quantas ligações estão abertas (vinculadas e ainda não encerradas). */
+    openCount: () => calls.size,
+
+    /** Ids das ligações abertas, para a contagem da drenagem não contar a mesma ligação duas vezes. */
+    openConversationIds: (): string[] => [...calls.keys()],
+
     /** A ligação ganhou `conversationId`: abre o registro e já começa a buscar a memória. */
     bind(input: {
       conversationId: string;
       caller: VoiceCaller;
       platform: VoicePlatform | null;
+      /** Versão do texto de aceite da sessão (`POST /api/voice/session`); `null` = sem consentimento: sem transcrição e sem memória. */
+      consentVersion: string | null;
     }): void {
       const { conversationId, caller } = input;
+      const consent = input.consentVersion !== null;
       const startedAt = new Date();
       const enneagramType = options.phoneDataEnabled
-        ? guarded(
-            conversationId,
-            "callerAssessment",
-            null,
+        ? guarded(conversationId, "callerAssessment", null, () =>
             repository.callerEnneagramType(caller.key),
           )
         : Promise.resolve(null);
@@ -135,30 +196,53 @@ export function createVoiceCallTracker(
         caller,
         enneagramType,
         callId: enneagramType.then((type) =>
-          guarded(
-            conversationId,
-            "openCall",
-            null,
+          guarded(conversationId, "openCall", null, () =>
             repository.openCall({ ...input, enneagramType: type, startedAt }),
           ),
         ),
-        past: options.phoneDataEnabled
-          ? guarded(
-              conversationId,
-              "recentTurns",
-              [],
-              repository.recentTurns({
-                phone: caller.key,
-                limit: MEMORY_TURN_LIMIT,
-                excludeConversationId: conversationId,
-              }),
-            )
-          : Promise.resolve([]),
+        // memória é ler a conversa de ligações passadas: só com o consentimento desta sessão
+        past:
+          options.phoneDataEnabled && consent
+            ? guarded(conversationId, "recentTurns", [], () =>
+                repository.recentTurns({
+                  phone: caller.key,
+                  limit: MEMORY_TURN_LIMIT,
+                  excludeConversationId: conversationId,
+                }),
+              )
+            : Promise.resolve([]),
         nextTurnIndex: createTurnCounter().next,
         agentVersionRecorded: false,
         transcript: null,
         signals: { cleanClose: false, sessionError: false },
+        consent,
+        startedAtMs: startedAt.getTime(),
+        hasWarned: false,
+        limitTimer: silentLimitTimer(conversationId),
       });
+    },
+
+    /**
+     * Onde a ligação está no relógio de 30 min. `notice` é o que o modelo deve saber neste turno:
+     * `warn_now` uma única vez (primeiro turno depois dos 27 min), depois `already_warned`.
+     */
+    checkTime(
+      conversationId: string,
+      nowMs: number = Date.now(),
+    ): { status: CallTimeStatus; notice: TimeNotice | null } {
+      const entry = calls.get(conversationId);
+      if (!entry) return { status: "normal", notice: null };
+      const status = callTimeStatus(nowMs - entry.startedAtMs);
+      if (status === "normal") return { status, notice: null };
+      const notice: TimeNotice = entry.hasWarned ? "already_warned" : "warn_now";
+      if (!entry.hasWarned) update(conversationId, { hasWarned: true });
+      return { status, notice };
+    },
+
+    /** O servidor vai fechar a sessão (duração máxima): o fim vira `completed`, não queda. */
+    markServerEnded(conversationId: string): void {
+      const entry = calls.get(conversationId);
+      if (entry) update(conversationId, { signals: { ...entry.signals, serverEnded: true } });
     },
 
     /** Espera o bind (o app avisa em paralelo ao ElevenLabs conectar). */
@@ -202,19 +286,18 @@ export function createVoiceCallTracker(
       const entry = calls.get(conversationId);
       if (!entry) return;
       calls.delete(conversationId);
+      if (entry.limitTimer) clearTimeout(entry.limitTimer);
       const signals: CallEndSignals = { ...entry.signals, cleanClose: event.cleanClose };
       const endedAt = new Date();
       track(
         entry.callId.then(async (callId) => {
           if (!callId) return;
-          const closed = await guarded(
-            conversationId,
-            "closeCall",
-            false,
+          const closed = await guarded(conversationId, "closeCall", false, () =>
             repository
               .closeCall({
                 callId,
-                transcript: transcriptToTurns(entry.transcript ?? []),
+                // sem consentimento a conversa não é gravada: só o fechamento e as métricas
+                transcript: entry.consent ? transcriptToTurns(entry.transcript ?? []) : [],
                 endedAt,
                 signals,
               })

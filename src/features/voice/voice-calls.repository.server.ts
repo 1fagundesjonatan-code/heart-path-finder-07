@@ -9,8 +9,12 @@ import {
   type TurnMetrics,
   type VoicePlatform,
 } from "./domain/voice-call-records";
+import { buildAttemptInsert, type VoiceAttempt } from "./domain/voice-attempts";
 import { transportDiagnosticsOf, type TransportDiagnostics } from "./domain/store-failure";
 import type { VoiceCaller, VoiceTurn } from "./domain/voice-session";
+
+/** SQLSTATE do trigger que recusa transcrição sem `transcript_consent`. */
+const NO_CONSENT_CODE = "23514";
 
 const recentTurnsSchema = z.array(
   z.object({ role: z.enum(["user", "assistant"]), content: z.string() }),
@@ -74,6 +78,8 @@ export function createVoiceCallsRepository(admin: SupabaseClient<Database>) {
       enneagramType: number | null;
       platform: VoicePlatform | null;
       startedAt: Date;
+      /** Versão do texto de aceite da transcrição; `null` = sem consentimento (`transcript_consent = false`). */
+      consentVersion: string | null;
     }): Promise<string> {
       const row = buildCallInsert(input);
       // O service_role só tem update em colunas de fechamento: em conflito não reescreve nada.
@@ -102,7 +108,8 @@ export function createVoiceCallsRepository(admin: SupabaseClient<Database>) {
       const { error } = await admin
         .from("voice_call_turns")
         .insert(buildTurnInsert(callId, turnIndex, metrics));
-      if (error) throw describeFailure("recordTurn", error);
+      // 23505: a gravação anterior chegou ao banco e só a resposta se perdeu; é a retentativa repetindo o turno
+      if (error && error.code !== "23505") throw describeFailure("recordTurn", error);
     },
 
     /** Grava a transcrição inteira e fecha a ligação (ended_at e end_reason andam juntos). */
@@ -122,7 +129,16 @@ export function createVoiceCallsRepository(admin: SupabaseClient<Database>) {
         .eq("id", input.callId);
       // O fechamento roda mesmo se a transcrição falhar: perder o texto não pode esconder o fim da ligação.
       if (closeError) throw describeFailure("closeCall", closeError);
-      if (transcriptError) throw describeFailure("saveTranscript", transcriptError);
+      // 23514: o banco recusa transcrição de ligação sem consentimento. É o esperado, não uma falha.
+      if (transcriptError && transcriptError.code !== NO_CONSENT_CODE) {
+        throw describeFailure("saveTranscript", transcriptError);
+      }
+    },
+
+    /** Tentativa de ligação (`voice_call_attempts`), sem conteúdo; o telefone só como HMAC. */
+    async recordAttempt(attempt: VoiceAttempt): Promise<void> {
+      const { error } = await admin.from("voice_call_attempts").insert(buildAttemptInsert(attempt));
+      if (error) throw describeFailure("recordAttempt", error);
     },
 
     /**

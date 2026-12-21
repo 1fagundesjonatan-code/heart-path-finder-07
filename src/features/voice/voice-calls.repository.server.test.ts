@@ -53,6 +53,7 @@ describe("openCall", () => {
       enneagramType: 4,
       platform: "web",
       startedAt: new Date("2026-12-19T12:00:00.000Z"),
+      consentVersion: "2026-12-21",
     });
     expect(id).toBe("call-1");
     expect(calls[0]).toMatchObject({ table: "voice_calls", op: "upsert" });
@@ -76,6 +77,7 @@ describe("openCall", () => {
       enneagramType: null,
       platform: null,
       startedAt: new Date(),
+      consentVersion: null,
     });
     await expect(promise).rejects.toBeInstanceOf(VoiceStoreError);
     await expect(promise).rejects.toThrow(/23514/);
@@ -84,6 +86,39 @@ describe("openCall", () => {
 });
 
 describe("recordTurn", () => {
+  const turn = {
+    startedAt: new Date("2026-12-19T12:00:00.000Z"),
+    firstTextMs: 500,
+    totalMs: 1500,
+    steps: 1,
+    knowledgeCalls: 0,
+    knowledgeMs: 0,
+    interrupted: false,
+    errorCode: null,
+    filler: false,
+    retried: false,
+    recovered: null,
+    model: "claude-sonnet-5-5",
+  };
+
+  test("turno já gravado (23505 de uma tentativa anterior cuja resposta se perdeu) conta como sucesso", async () => {
+    const { client } = fakeClient({
+      "voice_call_turns.insert": { error: { code: "23505", message: "duplicate" } },
+    });
+    await expect(
+      createVoiceCallsRepository(client).recordTurn("call-1", 2, turn),
+    ).resolves.toBeUndefined();
+  });
+
+  test("outro erro continua subindo", async () => {
+    const { client } = fakeClient({
+      "voice_call_turns.insert": { error: { code: "23514", message: "check" } },
+    });
+    await expect(createVoiceCallsRepository(client).recordTurn("call-1", 2, turn)).rejects.toThrow(
+      /23514/,
+    );
+  });
+
   test("insere a linha montada em voice_call_turns", async () => {
     const { client, calls } = fakeClient();
     await createVoiceCallsRepository(client).recordTurn("call-1", 2, {
@@ -95,6 +130,9 @@ describe("recordTurn", () => {
       knowledgeMs: 0,
       interrupted: true,
       errorCode: null,
+      filler: false,
+      retried: false,
+      recovered: null,
       model: "claude-sonnet-5-5",
     });
     expect(calls[0]).toMatchObject({ table: "voice_call_turns", op: "insert" });
@@ -147,6 +185,19 @@ describe("closeCall", () => {
     ]);
   });
 
+  test("transcrição recusada pelo banco por falta de consentimento (23514) não é falha", async () => {
+    const { client, calls } = fakeClient({
+      "voice_call_transcripts.insert": { error: { code: "23514", message: "sem consentimento" } },
+    });
+    await expect(
+      createVoiceCallsRepository(client).closeCall({
+        ...base,
+        transcript: [{ role: "user", content: "oi" }],
+      }),
+    ).resolves.toBeUndefined();
+    expect(calls.some((call) => call.table === "voice_calls" && call.op === "update")).toBe(true);
+  });
+
   test("falha na transcrição ainda fecha a ligação e depois lança", async () => {
     const { client, calls } = fakeClient({
       "voice_call_transcripts.insert": { error: { code: "42501", message: "denied" } },
@@ -158,6 +209,38 @@ describe("closeCall", () => {
       }),
     ).rejects.toThrow(/42501/);
     expect(calls.some((call) => call.table === "voice_calls" && call.op === "update")).toBe(true);
+  });
+});
+
+describe("recordAttempt", () => {
+  const attempt = {
+    outcome: "token_error" as const,
+    platform: "ios" as const,
+    errorCode: "ElevenLabsError",
+    conversationId: null,
+    phoneHash: "a".repeat(64),
+  };
+
+  test("insere a linha em voice_call_attempts", async () => {
+    const { client, calls } = fakeClient();
+    await createVoiceCallsRepository(client).recordAttempt(attempt);
+    expect(calls[0]).toMatchObject({ table: "voice_call_attempts", op: "insert" });
+    expect(calls[0]?.args[0]).toEqual({
+      outcome: "token_error",
+      platform: "ios",
+      error_code: "ElevenLabsError",
+      conversation_id: null,
+      phone_hash: "a".repeat(64),
+    });
+  });
+
+  test("falha vira VoiceStoreError", async () => {
+    const { client } = fakeClient({
+      "voice_call_attempts.insert": { error: { code: "42501", message: "denied" } },
+    });
+    await expect(createVoiceCallsRepository(client).recordAttempt(attempt)).rejects.toBeInstanceOf(
+      VoiceStoreError,
+    );
   });
 });
 

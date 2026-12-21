@@ -4,6 +4,7 @@ import {
   KNOWLEDGE_SEARCH_TIMEOUT_MS,
   KNOWLEDGE_UNAVAILABLE_RESULT,
   withKnowledgeDeadline,
+  type KnowledgeSearchCache,
 } from "./voice-knowledge-tool.server";
 
 type Base = ReturnType<typeof createSearchKnowledgeTool>;
@@ -23,9 +24,9 @@ function fakeBase(run: (signal: AbortSignal | undefined) => Promise<unknown>) {
   return base as unknown as Base & { execute: ReturnType<typeof vi.fn> };
 }
 
-function setup(base: Base, deadlineMs?: number) {
+function setup(base: Base, deadlineMs?: number, cache?: KnowledgeSearchCache) {
   const timing = { current: { calls: 0, totalMs: 0 } };
-  const wrapped = withKnowledgeDeadline(base, timing, deadlineMs);
+  const wrapped = withKnowledgeDeadline(base, timing, deadlineMs, cache);
   const execute = wrapped.execute as unknown as (
     input: { query: string },
     options: { abortSignal?: AbortSignal; toolCallId: string; messages: never[] },
@@ -60,6 +61,7 @@ describe("prazo da busca na base de conhecimento (voz)", () => {
       ms: expect.any(Number),
       timedOut: false,
       failed: false,
+      aborted: false,
     });
   });
 
@@ -80,6 +82,7 @@ describe("prazo da busca na base de conhecimento (voz)", () => {
       ms: KNOWLEDGE_SEARCH_TIMEOUT_MS,
       timedOut: true,
       failed: false,
+      aborted: false,
     });
   });
 
@@ -105,6 +108,7 @@ describe("prazo da busca na base de conhecimento (voz)", () => {
       ms: expect.any(Number),
       timedOut: false,
       failed: true,
+      aborted: false,
     });
     expect(JSON.stringify(info.mock.calls)).not.toContain("segredo");
   });
@@ -130,6 +134,12 @@ describe("prazo da busca na base de conhecimento (voz)", () => {
 
     await expect(pending).resolves.toBe(KNOWLEDGE_UNAVAILABLE_RESULT);
     expect(received?.aborted).toBe(true);
+    expect(info).toHaveBeenCalledWith("voz: searchKnowledge", {
+      ms: expect.any(Number),
+      timedOut: false,
+      failed: false,
+      aborted: true,
+    });
   });
 
   test("conta cada chamada e soma o tempo para as métricas do turno", async () => {
@@ -139,5 +149,41 @@ describe("prazo da busca na base de conhecimento (voz)", () => {
     await call({ query: "b" });
 
     expect(timing.current.calls).toBe(2);
+  });
+});
+
+describe("nova tentativa do modelo no mesmo turno (cache da busca)", () => {
+  test("a mesma consulta é buscada, contada e cobrada uma vez só", async () => {
+    const base = fakeBase(async () => found);
+    const cache: KnowledgeSearchCache = new Map();
+    const first = setup(base, undefined, cache);
+    const retry = setup(base, undefined, cache);
+
+    await expect(first.call({ query: "Medo de errar" })).resolves.toEqual(found);
+    await expect(retry.call({ query: "  medo de errar " })).resolves.toEqual(found);
+
+    expect(base.execute).toHaveBeenCalledTimes(1);
+    expect(first.timing.current.calls).toBe(1);
+    expect(retry.timing.current.calls).toBe(0);
+  });
+
+  test("consulta diferente busca de novo", async () => {
+    const base = fakeBase(async () => found);
+    const cache: KnowledgeSearchCache = new Map();
+    const { call } = setup(base, undefined, cache);
+    await call({ query: "a" });
+    await call({ query: "b" });
+    expect(base.execute).toHaveBeenCalledTimes(2);
+  });
+
+  test("busca que estourou o prazo não é repetida pela nova tentativa", async () => {
+    const base = fakeBase(() => new Promise(() => undefined));
+    const cache: KnowledgeSearchCache = new Map();
+    const { call } = setup(base, 100, cache);
+    const first = call({ query: "x" });
+    await vi.advanceTimersByTimeAsync(100);
+    await expect(first).resolves.toEqual(KNOWLEDGE_UNAVAILABLE_RESULT);
+    await expect(call({ query: "x" })).resolves.toEqual(KNOWLEDGE_UNAVAILABLE_RESULT);
+    expect(base.execute).toHaveBeenCalledTimes(1);
   });
 });
