@@ -1,9 +1,29 @@
+import { z } from "zod";
 import { normalizeTurns } from "@/features/agent/domain/normalize-turns";
+import { voicePlatformSchema } from "./voice-call-records";
+
+/**
+ * Corpo de POST /api/voice/session. Não há `enneagramType`: o tipo vem só do servidor (resultado
+ * do teste). Campos desconhecidos são descartados pelo zod, então um tipo vindo do app é ignorado.
+ */
+/** O nome entra no prompt: caracteres de controle e quebras de linha (que abririam uma "nova instrução") saem. */
+export function stripControlChars(value: string): string {
+  return value.replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, "").trim();
+}
+
+export const sessionRequestSchema = z.object({
+  firstName: z.string().max(60).transform(stripControlChars).pipe(z.string().min(1)),
+  phone: z.string().regex(/^\d{10,15}$/),
+  platform: voicePlatformSchema.optional(),
+});
 
 export type VoiceTurn = { role: "user" | "assistant"; content: string };
 
-/** Quem está na ligação. `key` identifica a pessoa entre ligações (hoje o telefone). */
-export type VoiceCaller = { key: string; firstName: string; enneagramType: number | null };
+/**
+ * Quem está na ligação. `key` identifica a pessoa entre ligações (hoje o telefone). O tipo do
+ * Eneagrama não vem do app: o servidor o busca no resultado do teste (`voice_caller_assessment`).
+ */
+export type VoiceCaller = { key: string; firstName: string };
 
 /** Formato do transcript que o Speech Engine manda a cada turno (a ligação inteira até agora). */
 export type SpeechTranscript = readonly { role: "user" | "agent"; content: string }[];
@@ -40,9 +60,20 @@ export function buildModelTurns(
   return normalizeTurns([...memory.slice(-limit), ...transcriptToTurns(transcript)]);
 }
 
-/** Saudação de abertura: a ligação já começa com o Mentor falando o nome da pessoa. */
-export function greetingFor(caller: VoiceCaller, isReturning: boolean): string {
-  return isReturning
-    ? `Oi, ${caller.firstName}, que bom te ouvir de novo. Como você está desde a nossa última conversa?`
-    : `Oi, ${caller.firstName}, aqui é o seu Guia do The Self Map. Que bom que você concluiu o seu mapa. Como você está se sentindo com o resultado?`;
+/**
+ * Saudação de abertura: a ligação já começa com o Mentor falando o nome da pessoa. Só diz que a
+ * pessoa concluiu o mapa quando há resultado de teste; sem ele, já pergunta pelo teste.
+ */
+export function greetingFor(
+  caller: VoiceCaller,
+  isReturning: boolean,
+  enneagramType: number | null,
+): string {
+  if (isReturning) {
+    return `Oi, ${caller.firstName}, que bom te ouvir de novo. Como você está desde a nossa última conversa?`;
+  }
+  if (enneagramType !== null) {
+    return `Oi, ${caller.firstName}, aqui é o seu Guia do The Self Map. Que bom que você concluiu o seu mapa. Como você está se sentindo com o resultado?`;
+  }
+  return `Oi, ${caller.firstName}, aqui é o seu Guia do The Self Map. Antes da gente começar: você já fez o teste do Eneagrama? Se fez, qual foi o seu tipo?`;
 }
