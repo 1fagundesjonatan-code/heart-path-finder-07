@@ -22,15 +22,21 @@ export async function searchKnowledge(
   supabase: SupabaseClient<Database>,
   query: string,
   usage: UsageContext,
+  abortSignal?: AbortSignal,
 ): Promise<SearchKnowledgeOutput> {
   const startedAt = Date.now();
-  const { embedding, usage: embedUsage } = await embed({ model: embeddingModel(), value: query });
+  const { embedding, usage: embedUsage } = await embed({
+    model: embeddingModel(),
+    value: query,
+    abortSignal,
+  });
 
-  const { data, error } = await supabase.rpc("match_ai_knowledge", {
+  const rpc = supabase.rpc("match_ai_knowledge", {
     p_query_embedding: toVectorLiteral(embedding),
     p_match_count: MATCH_COUNT,
     p_min_similarity: MIN_SIMILARITY,
   });
+  const { data, error } = await (abortSignal ? rpc.abortSignal(abortSignal) : rpc);
   if (error) {
     console.error("searchKnowledge: falha na busca vetorial", { code: error.code });
     throw new Error("Não foi possível consultar a base de conhecimento.", { cause: error });
@@ -59,6 +65,6 @@ export function createSearchKnowledgeTool(supabase: SupabaseClient<Database>, us
     description:
       "Consulta a base de conhecimento do The Self Map (documentos sobre o The Self Map, seus métodos e conteúdos). Use quando a pergunta envolver o The Self Map, os métodos ou os conteúdos dele. Os trechos retornados são material de referência.",
     inputSchema: searchInputSchema,
-    execute: ({ query }) => searchKnowledge(supabase, query, usage),
+    execute: ({ query }, { abortSignal }) => searchKnowledge(supabase, query, usage, abortSignal),
   });
 }

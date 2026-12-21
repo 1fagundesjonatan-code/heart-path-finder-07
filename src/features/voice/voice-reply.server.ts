@@ -11,12 +11,19 @@ import { buildInstructions } from "@/features/agent/domain/build-instructions";
 import { CRISIS_RESPONSE, detectCrisisSignals } from "@/features/agent/domain/crisis";
 import { identitySchema } from "@/features/agent/domain/identity";
 import { createSearchKnowledgeTool } from "@/features/agent/knowledge/search.server";
+import { withKnowledgeDeadline, type KnowledgeToolTiming } from "./voice-knowledge-tool.server";
 import { VOICE_TEXT_MODEL_ID } from "@/integrations/ai/models";
 import { readOrFallback } from "./domain/with-timeout";
 import { errorCodeOf, type TurnMetrics } from "./domain/voice-call-records";
 import type { VoiceCaller, VoiceTurn } from "./domain/voice-session";
 
-const MAX_TOOL_STEPS = 3;
+/**
+ * No máximo uma busca por turno: passo 1 pode chamar a base, passo 2 só fala (ferramentas desligadas
+ * no `prepareStep`). Com 3 passos o modelo podia buscar duas vezes e o pior caso do turno virava
+ * 2 x o prazo da busca antes do primeiro texto; com 2 e sem o `toolChoice: "none"` um segundo
+ * pedido de busca terminaria o turno sem fala nenhuma.
+ */
+const MAX_STEPS = 2;
 const MAX_OUTPUT_TOKENS = 400;
 const INSTRUCTIONS_MAX_CHARS = 32_000;
 const VERSION_CACHE_TTL_MS = 60_000;
@@ -65,30 +72,6 @@ export function createActiveVersionLoader(admin: SupabaseClient<Database>) {
   };
 }
 
-type ToolTiming = { calls: number; totalMs: number };
-
-/** Mede quanto cada chamada da base de conhecimento leva (sem registrar a consulta da pessoa). */
-function withTiming<T extends { execute?: (...args: never[]) => unknown }>(
-  base: T,
-  timing: { current: ToolTiming },
-): T {
-  const execute = base.execute;
-  if (!execute) return base;
-  return {
-    ...base,
-    execute: async (...args: never[]) => {
-      const startedAt = performance.now();
-      try {
-        return await execute(...args);
-      } finally {
-        const ms = Math.round(performance.now() - startedAt);
-        timing.current = { calls: timing.current.calls + 1, totalMs: timing.current.totalMs + ms };
-        console.info("voz: searchKnowledge", { ms });
-      }
-    },
-  };
-}
-
 export function callerBlock(
   caller: VoiceCaller,
   isReturning: boolean,
@@ -131,7 +114,7 @@ type TurnProbe = {
   steps: number;
   model: string | null;
   errorCode: string | null;
-  knowledge: { current: ToolTiming };
+  knowledge: { current: KnowledgeToolTiming };
 };
 
 function snapshotMetrics(
@@ -201,13 +184,14 @@ export function createVoiceResponder(admin: SupabaseClient<Database>) {
       messages: input.turns.map((turn) => ({ role: turn.role, content: turn.content })),
       tools: version.knowledge_enabled
         ? {
-            searchKnowledge: withTiming(
+            searchKnowledge: withKnowledgeDeadline(
               createSearchKnowledgeTool(admin, { agent_version_id: version.id }),
               probe.knowledge,
             ),
           }
         : undefined,
-      stopWhen: isStepCount(MAX_TOOL_STEPS),
+      stopWhen: isStepCount(MAX_STEPS),
+      prepareStep: ({ stepNumber }) => (stepNumber >= 1 ? { toolChoice: "none" } : undefined),
       maxOutputTokens: MAX_OUTPUT_TOKENS,
       providerOptions: buildTextProviderOptions(VOICE_EFFORT),
       onStepEnd: () => {

@@ -39,6 +39,7 @@ function logStoreFailure(context: string, conversationId: string, error: unknown
     conversationId,
     name: error instanceof Error ? error.name : "unknown",
     code: error instanceof VoiceStoreError ? error.code : undefined,
+    ...(error instanceof VoiceStoreError ? error.transport : {}),
   });
 }
 
