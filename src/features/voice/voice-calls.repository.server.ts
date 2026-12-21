@@ -9,6 +9,7 @@ import {
   type TurnMetrics,
   type VoicePlatform,
 } from "./domain/voice-call-records";
+import { transportDiagnosticsOf, type TransportDiagnostics } from "./domain/store-failure";
 import type { VoiceCaller, VoiceTurn } from "./domain/voice-session";
 
 const recentTurnsSchema = z.array(
@@ -27,14 +28,18 @@ export class VoiceStoreError extends Error {
   constructor(
     readonly operation: string,
     readonly code: string,
+    readonly transport: TransportDiagnostics = {},
   ) {
     super(`voz: falha em ${operation} (${code})`);
     this.name = "VoiceStoreError";
   }
 }
 
-function describeFailure(operation: string, error: { code?: string }): VoiceStoreError {
-  return new VoiceStoreError(operation, error.code || "unknown");
+function describeFailure(
+  operation: string,
+  error: { code?: string; message?: string; details?: string },
+): VoiceStoreError {
+  return new VoiceStoreError(operation, error.code || "unknown", transportDiagnosticsOf(error));
 }
 
 /**
@@ -45,7 +50,7 @@ async function saveTranscript(
   admin: SupabaseClient<Database>,
   callId: string,
   transcript: readonly VoiceTurn[],
-): Promise<{ code?: string } | null> {
+): Promise<{ code?: string; message?: string; details?: string } | null> {
   const turns = [...transcript];
   const { error } = await admin.from("voice_call_transcripts").insert({ call_id: callId, turns });
   if (error?.code !== "23505") return error;
