@@ -27,14 +27,26 @@ services:
       ignoredPaths:
         - "**/*.test.ts"
     healthCheckPath: /healthz
+    # Deploy drena: o SIGTERM não corta as ligações, o servidor espera até 240 s (DRAIN_MAX_MS) e o Render
+    # só manda SIGKILL depois deste prazo (máximo 300; o padrão de 30 s cortaria as ligações)
+    maxShutdownDelaySeconds: 300
     envVars:
       # Em produção o CORS nega tudo que não estiver em VOICE_ALLOWED_ORIGINS
       - key: NODE_ENV
         value: production
-      # Histórico e memória por telefone ficam DESLIGADOS: o app ainda não tem login e o telefone vem sem verificação.
-      # Só trocar para "true" depois de OTP ou sessão do Supabase (docs/agent/voice-deploy-render.md)
+      # Memória e histórico por telefone: quem controla é o painel do Render (o yaml não sobrescreve).
+      # Decisão do dono: ligada ("true") no Render. Risco até existir OTP: quem souber o telefone de outra pessoa
+      # acessa a memória dela (docs/agent/voice-deploy-render.md)
       - key: VOICE_PHONE_DATA_ENABLED
-        value: "false"
+        sync: false
+      # Pausa de manutenção: "true" recusa ligações novas (503) e as em andamento seguem. Em branco ou "false": normal.
+      # Mudar no painel faz um deploy, e o deploy drena (docs/agent/voice-deploy-render.md)
+      - key: VOICE_CALLS_PAUSED
+        sync: false
+      # Chave do HMAC do telefone nas tentativas de ligação (voice_call_attempts.phone_hash). Gere com
+      # `openssl rand -hex 32`; no mínimo 32 caracteres. Segredo: nunca no repositório nem no banco
+      - key: VOICE_PHONE_HASH_KEY
+        sync: false
       # O Render passa pelo Cloudflare, que escreve o IP real do cliente neste cabeçalho (usado nos limites de uso)
       - key: VOICE_TRUSTED_IP_HEADER
         value: cf-connecting-ip

@@ -39,6 +39,31 @@ export function isPhoneDataEnabled(env: Readonly<Record<string, string | undefin
   return env.VOICE_PHONE_DATA_ENABLED === "true";
 }
 
+/**
+ * Só o valor exato `true` pausa as ligações novas (manutenção). Ligações em andamento seguem; a pausa
+ * só recusa `POST /api/voice/session`.
+ */
+export function isCallsPaused(env: Readonly<Record<string, string | undefined>>): boolean {
+  return env.VOICE_CALLS_PAUSED === "true";
+}
+
+const PHONE_HASH_KEY_MIN_CHARS = 32;
+
+/** `VOICE_PHONE_HASH_KEY`: chave do HMAC do telefone nas tentativas. Menos de 32 caracteres vale como ausente. */
+export function resolvePhoneHashKey(
+  env: Readonly<Record<string, string | undefined>>,
+): string | null {
+  const key = env.VOICE_PHONE_HASH_KEY?.trim();
+  return key && key.length >= PHONE_HASH_KEY_MIN_CHARS ? key : null;
+}
+
+/** Subida do Speech Engine: até 5 tentativas em ~55 s (3 + 7 + 15 + 30). Dá para o ElevenLabs voltar sem deixar o deploy preso. */
+export const ENGINE_BOOT_RETRY_DELAYS_MS: readonly number[] = [3_000, 7_000, 15_000, 30_000];
+
+export const PAUSED_MESSAGE = "O Guia está em manutenção, volte em alguns minutos";
+export const PAUSED_RETRY_AFTER_SECONDS = 120;
+export const STARTING_MESSAGE = "O Guia está iniciando. Tente de novo em alguns segundos.";
+
 /** O cabeçalho que pula o aviso do ngrok só faz sentido quando o túnel é do ngrok. */
 export function isNgrokUrl(wsUrl: string): boolean {
   try {

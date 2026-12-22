@@ -1,8 +1,12 @@
--- Tabelas voice_* e RPCs de analytics (migration 20261219000100).
+-- Tabelas voice_* e RPCs de analytics (migration 20261219000100; transcricao exige consentimento desde 20261221000100).
 -- Roda inteiro em uma transação e termina em ROLLBACK: não deixa dados.
 -- Cada caso emite NOTICE 'PASS ...'; qualquer falha aborta com exceção 'FAIL ...'.
 
 begin;
+
+-- Isolamento sem tocar em dados reais: toda linha de teste usa o telefone ficticio 5500000007777 e
+-- instantes em 2099 (base 12:00 UTC). As contagens exatas olham so a janela de 2099 e esse telefone,
+-- onde nao existe ligacao real. Nao ha delete amplo: o unico delete mira a propria linha (v_call).
 
 insert into auth.users (id, email, aud, role, raw_user_meta_data)
 values
@@ -39,12 +43,13 @@ begin
   perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
   set local role service_role;
 
-  insert into public.voice_calls (conversation_id, caller_phone, first_name, enneagram_type, platform, started_at)
-  values ('conv-1', '5511988887777', 'Maria', 4, 'expo_go', now() - interval '10 minutes')
+  insert into public.voice_calls (conversation_id, caller_phone, first_name, enneagram_type, platform, started_at,
+                                  transcript_consent, consent_version)
+  values ('conv-1', '5500000007777', 'Maria', 4, 'expo_go', timestamptz '2099-01-01 12:00:00+00' - interval '10 minutes', true, 'test-v1')
   returning id into v_call;
 
   begin
-    insert into public.voice_calls (conversation_id, caller_phone, first_name) values ('conv-1', '5511988887777', 'Maria');
+    insert into public.voice_calls (conversation_id, caller_phone, first_name) values ('conv-1', '5500000007777', 'Maria');
     raise exception 'FAIL conversation_id duplicado aceito';
   exception when unique_violation then
     raise notice 'PASS conversation_id unico';
@@ -56,37 +61,37 @@ begin
     raise notice 'PASS telefone so com digitos';
   end;
   begin
-    insert into public.voice_calls (conversation_id, caller_phone, first_name, platform) values ('conv-y', '5511988887777', 'Maria', 'tv');
+    insert into public.voice_calls (conversation_id, caller_phone, first_name, platform) values ('conv-y', '5500000007777', 'Maria', 'tv');
     raise exception 'FAIL platform invalida aceita';
   exception when check_violation then
     raise notice 'PASS platform em lista fechada';
   end;
 
   begin
-    update public.voice_calls set ended_at = now() where id = v_call;
+    update public.voice_calls set ended_at = timestamptz '2099-01-01 12:00:00+00' where id = v_call;
     raise exception 'FAIL ended_at sem end_reason aceito';
   exception when check_violation then
     raise notice 'PASS ended_at e end_reason andam juntos';
   end;
 
   insert into public.voice_call_turns (call_id, turn_index, started_at, first_text_ms, total_ms, steps, model)
-  values (v_call, 0, now() - interval '9 minutes', 1200, 3000, 1, 'm');
+  values (v_call, 0, timestamptz '2099-01-01 12:00:00+00' - interval '9 minutes', 1200, 3000, 1, 'm');
   insert into public.voice_call_turns (call_id, turn_index, started_at, first_text_ms, total_ms, steps,
                                        used_knowledge_tool, knowledge_calls, knowledge_ms, model)
-  values (v_call, 1, now() - interval '8 minutes', 4100, 6000, 2, true, 1, 900, 'm');
+  values (v_call, 1, timestamptz '2099-01-01 12:00:00+00' - interval '8 minutes', 4100, 6000, 2, true, 1, 900, 'm');
   insert into public.voice_call_turns (call_id, turn_index, started_at, error_code)
-  values (v_call, 2, now() - interval '7 minutes', 'model_timeout');
+  values (v_call, 2, timestamptz '2099-01-01 12:00:00+00' - interval '7 minutes', 'model_timeout');
   raise notice 'PASS service_role registra turnos';
 
   begin
-    insert into public.voice_call_turns (call_id, turn_index, started_at) values (v_call, 1, now());
+    insert into public.voice_call_turns (call_id, turn_index, started_at) values (v_call, 1, timestamptz '2099-01-01 12:00:00+00');
     raise exception 'FAIL turn_index duplicado aceito';
   exception when unique_violation then
     raise notice 'PASS (call_id, turn_index) unico';
   end;
   begin
     insert into public.voice_call_turns (call_id, turn_index, started_at, used_knowledge_tool, knowledge_calls)
-    values (v_call, 9, now(), true, 0);
+    values (v_call, 9, timestamptz '2099-01-01 12:00:00+00', true, 0);
     raise exception 'FAIL used_knowledge_tool incoerente aceito';
   exception when check_violation then
     raise notice 'PASS used_knowledge_tool coerente com knowledge_calls';
@@ -107,7 +112,7 @@ begin
     raise notice 'PASS transcricao exige array (e 1 por ligacao)';
   end;
 
-  update public.voice_calls set ended_at = now(), end_reason = 'completed', agent_version_id = null where id = v_call;
+  update public.voice_calls set ended_at = timestamptz '2099-01-01 12:00:00+00', end_reason = 'completed', agent_version_id = null where id = v_call;
   select duration_seconds into v_dur from public.voice_calls where id = v_call;
   if v_dur is distinct from 600 then raise exception 'FAIL duration_seconds = %', v_dur; end if;
   raise notice 'PASS duration_seconds gerada';
@@ -120,21 +125,23 @@ begin
   end;
 
   -- segunda ligacao do mesmo telefone, caiu sem nenhum turno
-  insert into public.voice_calls (conversation_id, caller_phone, first_name, started_at, ended_at, end_reason)
-  values ('conv-2', '5511988887777', 'Maria', now() - interval '5 minutes', now() - interval '4 minutes', 'dropped')
+  insert into public.voice_calls (conversation_id, caller_phone, first_name, started_at, ended_at, end_reason,
+                                  transcript_consent, consent_version)
+  values ('conv-2', '5500000007777', 'Maria', timestamptz '2099-01-01 12:00:00+00' - interval '5 minutes', timestamptz '2099-01-01 12:00:00+00' - interval '4 minutes', 'dropped',
+          true, 'test-v1')
   returning id into v_call2;
   insert into public.voice_call_transcripts (call_id, turns) values (v_call2, '[{"role":"user","content":"alo"}]');
 
   -- memoria: ordem cronologica, limite e exclusao da ligacao em curso
-  if (select string_agg(content, '|' order by ord) from (select content, row_number() over () ord from public.voice_recent_turns('5511988887777')) x)
+  if (select string_agg(content, '|' order by ord) from (select content, row_number() over () ord from public.voice_recent_turns('5500000007777')) x)
        is distinct from 'oi|oi, Maria|alo' then
     raise exception 'FAIL voice_recent_turns ordem/conteudo';
   end if;
-  if (select count(*) from public.voice_recent_turns('5511988887777', 2)) <> 2
-     or (select content from public.voice_recent_turns('5511988887777', 2) limit 1) <> 'oi, Maria' then
+  if (select count(*) from public.voice_recent_turns('5500000007777', 2)) <> 2
+     or (select content from public.voice_recent_turns('5500000007777', 2) limit 1) <> 'oi, Maria' then
     raise exception 'FAIL voice_recent_turns limite deve manter os mais recentes';
   end if;
-  if (select count(*) from public.voice_recent_turns('5511988887777', 40, 'conv-2')) <> 2 then
+  if (select count(*) from public.voice_recent_turns('5500000007777', 40, 'conv-2')) <> 2 then
     raise exception 'FAIL voice_recent_turns nao excluiu a ligacao em curso';
   end if;
   if (select count(*) from public.voice_recent_turns('5500000000000')) <> 0 then
@@ -143,35 +150,35 @@ begin
   raise notice 'PASS voice_recent_turns: ordem, limite, exclusao e isolamento por telefone';
 
   -- analytics (service_role)
-  if (select count(*) from public.voice_daily_summary(now() - interval '1 day', now() + interval '1 day')) <> 1 then
+  if (select count(*) from public.voice_daily_summary(timestamptz '2099-01-01 00:00:00+00', timestamptz '2099-01-02 00:00:00+00')) <> 1 then
     raise exception 'FAIL voice_daily_summary';
   end if;
-  if (select calls from public.voice_daily_summary(now() - interval '1 day', now() + interval '1 day')) <> 2
-     or (select turns from public.voice_daily_summary(now() - interval '1 day', now() + interval '1 day')) <> 3 then
+  if (select calls from public.voice_daily_summary(timestamptz '2099-01-01 00:00:00+00', timestamptz '2099-01-02 00:00:00+00')) <> 2
+     or (select turns from public.voice_daily_summary(timestamptz '2099-01-01 00:00:00+00', timestamptz '2099-01-02 00:00:00+00')) <> 3 then
     raise exception 'FAIL voice_daily_summary contagens';
   end if;
-  if (select count(*) from public.voice_slow_turns(now() - interval '1 day', now() + interval '1 day')) <> 1
-     or (select first_text_ms from public.voice_slow_turns(now() - interval '1 day', now() + interval '1 day')) <> 4100 then
+  if (select count(*) from public.voice_slow_turns(timestamptz '2099-01-01 00:00:00+00', timestamptz '2099-01-02 00:00:00+00')) <> 1
+     or (select first_text_ms from public.voice_slow_turns(timestamptz '2099-01-01 00:00:00+00', timestamptz '2099-01-02 00:00:00+00')) <> 4100 then
     raise exception 'FAIL voice_slow_turns';
   end if;
-  if (select count(*) from public.voice_slow_turns(now() - interval '1 day', now() + interval '1 day', 1000)) <> 2 then
+  if (select count(*) from public.voice_slow_turns(timestamptz '2099-01-01 00:00:00+00', timestamptz '2099-01-02 00:00:00+00', 1000)) <> 2 then
     raise exception 'FAIL voice_slow_turns limiar parametrizavel';
   end if;
   raise notice 'PASS voice_daily_summary e voice_slow_turns';
 
-  if (select count(*) from public.voice_anomalies(now() - interval '1 day', now() + interval '1 day')
+  if (select count(*) from public.voice_anomalies(timestamptz '2099-01-01 00:00:00+00', timestamptz '2099-01-02 00:00:00+00')
         where kind = 'call_dropped') <> 1
-     or (select count(*) from public.voice_anomalies(now() - interval '1 day', now() + interval '1 day')
+     or (select count(*) from public.voice_anomalies(timestamptz '2099-01-01 00:00:00+00', timestamptz '2099-01-02 00:00:00+00')
         where kind = 'call_no_turns') <> 1
-     or (select count(*) from public.voice_anomalies(now() - interval '1 day', now() + interval '1 day')
+     or (select count(*) from public.voice_anomalies(timestamptz '2099-01-01 00:00:00+00', timestamptz '2099-01-02 00:00:00+00')
         where kind = 'turn_error' and error_code = 'model_timeout') <> 1 then
     raise exception 'FAIL voice_anomalies';
   end if;
   -- dia com p90 alto so conta com turnos suficientes
-  if exists (select 1 from public.voice_anomalies(now() - interval '1 day', now() + interval '1 day') where kind = 'day_slow_p90') then
+  if exists (select 1 from public.voice_anomalies(timestamptz '2099-01-01 00:00:00+00', timestamptz '2099-01-02 00:00:00+00') where kind = 'day_slow_p90') then
     raise exception 'FAIL day_slow_p90 sem amostra minima';
   end if;
-  if not exists (select 1 from public.voice_anomalies(now() - interval '1 day', now() + interval '1 day', 3000, 2) where kind = 'day_slow_p90') then
+  if not exists (select 1 from public.voice_anomalies(timestamptz '2099-01-01 00:00:00+00', timestamptz '2099-01-02 00:00:00+00', 3000, 2) where kind = 'day_slow_p90') then
     raise exception 'FAIL day_slow_p90 com amostra minima baixa';
   end if;
   raise notice 'PASS voice_anomalies';
@@ -209,7 +216,7 @@ begin
     raise notice 'PASS anon sem execute nas RPCs de analytics';
   end;
   begin
-    perform public.voice_recent_turns('5511988887777');
+    perform public.voice_recent_turns('5500000007777');
     raise exception 'FAIL anon executou voice_recent_turns';
   exception when insufficient_privilege then
     raise notice 'PASS anon sem execute em voice_recent_turns';
@@ -228,7 +235,7 @@ begin
       execute format('select count(*) from public.%I', t) into v_n;
       if v_n <> 0 then raise exception 'FAIL % viu linhas de %', v_sub, t; end if;
     end loop;
-    if exists (select 1 from public.voice_daily_summary(now() - interval '1 day', now() + interval '1 day')) then
+    if exists (select 1 from public.voice_daily_summary(timestamptz '2099-01-01 00:00:00+00', timestamptz '2099-01-02 00:00:00+00')) then
       raise exception 'FAIL % viu resumo', v_sub;
     end if;
     begin
@@ -237,7 +244,7 @@ begin
     exception when insufficient_privilege then null;
     end;
     begin
-      perform public.voice_recent_turns('5511988887777');
+      perform public.voice_recent_turns('5500000007777');
       raise exception 'FAIL % executou voice_recent_turns', v_sub;
     exception when insufficient_privilege then null;
     end;
@@ -251,10 +258,12 @@ do $$
 begin
   perform set_config('request.jwt.claims', '{"sub":"a0000000-0000-0000-0000-000000000001","role":"authenticated"}', true);
   set local role authenticated;
-  if (select count(*) from public.voice_calls) <> 1 or (select count(*) from public.voice_call_turns) <> 0 then
+  if (select count(*) from public.voice_calls where caller_phone = '5500000007777') <> 1
+     or (select count(*) from public.voice_call_turns t join public.voice_calls c on c.id = t.call_id
+          where c.caller_phone = '5500000007777') <> 0 then
     raise exception 'FAIL admin nao leu voice_calls/turns como esperado';
   end if;
-  if not exists (select 1 from public.voice_anomalies(now() - interval '1 day', now() + interval '1 day')) then
+  if not exists (select 1 from public.voice_anomalies(timestamptz '2099-01-01 00:00:00+00', timestamptz '2099-01-02 00:00:00+00')) then
     raise exception 'FAIL admin sem anomalias';
   end if;
   raise notice 'PASS admin le voice_calls, turnos e analytics';
@@ -265,7 +274,7 @@ begin
     raise notice 'PASS admin sem acesso direto a transcricoes (ADR 0007)';
   end;
   begin
-    insert into public.voice_calls (conversation_id, caller_phone, first_name) values ('conv-adm', '5511988887777', 'X');
+    insert into public.voice_calls (conversation_id, caller_phone, first_name) values ('conv-adm', '5500000007777', 'X');
     raise exception 'FAIL admin escreveu em voice_calls';
   exception when insufficient_privilege then
     raise notice 'PASS escrita so por service_role';

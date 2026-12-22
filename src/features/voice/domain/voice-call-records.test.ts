@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   buildCallClose,
   buildCallInsert,
+  buildConsentColumns,
   buildTurnInsert,
   createTurnCounter,
   errorCodeOf,
@@ -19,6 +20,9 @@ const metrics: TurnMetrics = {
   knowledgeMs: 310,
   interrupted: false,
   errorCode: null,
+  filler: false,
+  retried: false,
+  recovered: null,
   model: "claude-sonnet-5-5",
 };
 
@@ -41,6 +45,27 @@ describe("resolveEndReason", () => {
       endReason: "dropped",
       errorCode: null,
     });
+  });
+
+  test("aviso do app de que a pessoa desligou vira user_hangup mesmo sem close", () => {
+    expect(resolveEndReason({ cleanClose: false, sessionError: false, userEnded: true })).toEqual({
+      endReason: "user_hangup",
+      errorCode: null,
+    });
+    expect(
+      resolveEndReason({ cleanClose: false, sessionError: true, userEnded: true }).endReason,
+    ).toBe("user_hangup");
+  });
+
+  test("encerramento pelo servidor vence o aviso de desligar", () => {
+    expect(
+      resolveEndReason({
+        cleanClose: false,
+        sessionError: false,
+        userEnded: true,
+        serverEnded: true,
+      }).endReason,
+    ).toBe("completed");
   });
 
   test("queda precedida de erro do Speech Engine vira error com código", () => {
@@ -100,6 +125,26 @@ describe("buildTurnInsert", () => {
       interrupted: false,
       error_code: null,
       model: "claude-sonnet-5-5",
+      filler: false,
+      retried: false,
+      recovered: null,
+    });
+  });
+
+  test("grava os marcadores do turno nas colunas próprias, sem misturar com error_code", () => {
+    expect(
+      buildTurnInsert("call-1", 0, {
+        ...metrics,
+        filler: true,
+        retried: true,
+        recovered: "model_error",
+        errorCode: "APICallError",
+      }),
+    ).toMatchObject({
+      filler: true,
+      retried: true,
+      recovered: "model_error",
+      error_code: "APICallError",
     });
   });
 
@@ -129,10 +174,13 @@ describe("buildCallInsert", () => {
     caller: { key: "5511999999999", firstName: "Ana" },
     enneagramType: 4,
     startedAt: new Date("2026-12-19T12:00:00.000Z"),
+    consentVersion: null,
   };
 
   test("mapeia o caller e a plataforma", () => {
     expect(buildCallInsert({ ...input, platform: "expo_go" })).toEqual({
+      transcript_consent: false,
+      consent_version: null,
       conversation_id: "conv_1",
       caller_phone: "5511999999999",
       first_name: "Ana",
@@ -171,5 +219,57 @@ describe("voicePlatformSchema", () => {
 
   test("rejeita valor fora da lista", () => {
     expect(voicePlatformSchema.safeParse("windows").success).toBe(false);
+  });
+});
+
+describe("encerramento pelo servidor (duração máxima)", () => {
+  test("serverEnded vira completed, mesmo com a queda do WebSocket que o close provoca", () => {
+    expect(resolveEndReason({ cleanClose: false, sessionError: false, serverEnded: true })).toEqual(
+      { endReason: "completed", errorCode: null },
+    );
+  });
+
+  test("serverEnded vence cleanClose e erro de sessão", () => {
+    expect(
+      resolveEndReason({ cleanClose: true, sessionError: true, serverEnded: true }).endReason,
+    ).toBe("completed");
+  });
+
+  test("sem serverEnded nada muda", () => {
+    expect(resolveEndReason({ cleanClose: true, sessionError: false }).endReason).toBe(
+      "user_hangup",
+    );
+    expect(resolveEndReason({ cleanClose: false, sessionError: false }).endReason).toBe("dropped");
+  });
+});
+
+describe("consentimento da transcrição", () => {
+  test("com versão do texto aceito há consentimento", () => {
+    expect(buildConsentColumns("2026-12-21")).toEqual({
+      transcript_consent: true,
+      consent_version: "2026-12-21",
+    });
+  });
+
+  test("sem versão não há consentimento (o banco exige a versão quando consente)", () => {
+    expect(buildConsentColumns(null)).toEqual({ transcript_consent: false, consent_version: null });
+  });
+
+  test("a ligação é aberta com as colunas de consentimento", () => {
+    const base = {
+      conversationId: "c",
+      caller: { key: "5511999990000", firstName: "Ana" },
+      enneagramType: null,
+      platform: null,
+      startedAt: new Date(),
+    };
+    expect(buildCallInsert({ ...base, consentVersion: "v1" })).toMatchObject({
+      transcript_consent: true,
+      consent_version: "v1",
+    });
+    expect(buildCallInsert({ ...base, consentVersion: null })).toMatchObject({
+      transcript_consent: false,
+      consent_version: null,
+    });
   });
 });

@@ -1442,6 +1442,37 @@ export type Database = {
         };
         Relationships: [];
       };
+      voice_call_attempts: {
+        Row: {
+          conversation_id: string | null;
+          created_at: string;
+          error_code: string | null;
+          id: number;
+          outcome: string;
+          phone_hash: string | null;
+          platform: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          conversation_id?: string | null;
+          created_at?: string;
+          error_code?: string | null;
+          id?: never;
+          outcome: string;
+          phone_hash?: string | null;
+          platform?: string | null;
+        };
+        Update: {
+          conversation_id?: string | null;
+          created_at?: string;
+          error_code?: string | null;
+          id?: never;
+          outcome?: string;
+          phone_hash?: string | null;
+          platform?: string | null;
+        };
+        Relationships: [];
+      };
       voice_call_transcripts: {
         Row: {
           call_id: string;
@@ -1477,12 +1508,15 @@ export type Database = {
           call_id: string;
           created_at: string;
           error_code: string | null;
+          filler: boolean;
           first_text_ms: number | null;
           id: number;
           interrupted: boolean;
           knowledge_calls: number;
           knowledge_ms: number;
           model: string | null;
+          recovered: string | null;
+          retried: boolean;
           started_at: string;
           steps: number | null;
           total_ms: number | null;
@@ -1494,12 +1528,15 @@ export type Database = {
           call_id: string;
           created_at?: string;
           error_code?: string | null;
+          filler?: boolean;
           first_text_ms?: number | null;
           id?: never;
           interrupted?: boolean;
           knowledge_calls?: number;
           knowledge_ms?: number;
           model?: string | null;
+          recovered?: string | null;
+          retried?: boolean;
           started_at: string;
           steps?: number | null;
           total_ms?: number | null;
@@ -1510,12 +1547,15 @@ export type Database = {
           call_id?: string;
           created_at?: string;
           error_code?: string | null;
+          filler?: boolean;
           first_text_ms?: number | null;
           id?: never;
           interrupted?: boolean;
           knowledge_calls?: number;
           knowledge_ms?: number;
           model?: string | null;
+          recovered?: string | null;
+          retried?: boolean;
           started_at?: string;
           steps?: number | null;
           total_ms?: number | null;
@@ -1535,7 +1575,9 @@ export type Database = {
       voice_calls: {
         Row: {
           agent_version_id: number | null;
-          caller_phone: string;
+          anonymized_at: string | null;
+          caller_phone: string | null;
+          consent_version: string | null;
           conversation_id: string;
           created_at: string;
           duration_seconds: number | null;
@@ -1543,15 +1585,18 @@ export type Database = {
           ended_at: string | null;
           enneagram_type: number | null;
           error_code: string | null;
-          first_name: string;
+          first_name: string | null;
           id: string;
           platform: string | null;
           started_at: string;
+          transcript_consent: boolean;
         };
         ComputedFields: never;
         Insert: {
           agent_version_id?: number | null;
-          caller_phone: string;
+          anonymized_at?: string | null;
+          caller_phone?: string | null;
+          consent_version?: string | null;
           conversation_id: string;
           created_at?: string;
           duration_seconds?: never;
@@ -1559,14 +1604,17 @@ export type Database = {
           ended_at?: string | null;
           enneagram_type?: number | null;
           error_code?: string | null;
-          first_name: string;
+          first_name?: string | null;
           id?: string;
           platform?: string | null;
           started_at?: string;
+          transcript_consent?: boolean;
         };
         Update: {
           agent_version_id?: number | null;
-          caller_phone?: string;
+          anonymized_at?: string | null;
+          caller_phone?: string | null;
+          consent_version?: string | null;
           conversation_id?: string;
           created_at?: string;
           duration_seconds?: never;
@@ -1574,10 +1622,11 @@ export type Database = {
           ended_at?: string | null;
           enneagram_type?: number | null;
           error_code?: string | null;
-          first_name?: string;
+          first_name?: string | null;
           id?: string;
           platform?: string | null;
           started_at?: string;
+          transcript_consent?: boolean;
         };
         Relationships: [
           {
@@ -2064,8 +2113,10 @@ export type Database = {
       };
       voice_anomalies: {
         Args: {
+          p_attempt_failure_pct?: number;
           p_from?: string;
           p_limit?: number;
+          p_min_attempts_per_day?: number;
           p_min_turns_per_day?: number;
           p_threshold_ms?: number;
           p_to?: string;
@@ -2079,6 +2130,9 @@ export type Database = {
           first_text_ms: number;
           kind: string;
           occurred_at: string;
+          outcome: string;
+          platform: string;
+          rate_pct: number;
           turn_index: number;
         }[];
       };
@@ -2096,7 +2150,9 @@ export type Database = {
       voice_daily_summary: {
         Args: { p_from?: string; p_to?: string };
         Returns: {
+          attempts: number;
           avg_duration_s: number;
+          bind_not_found: number;
           calls: number;
           day: string;
           duration_p50_s: number;
@@ -2104,10 +2160,22 @@ export type Database = {
           first_text_p50_ms: number;
           first_text_p90_ms: number;
           first_text_p99_ms: number;
+          pct_attempt_success: number;
           pct_dropped: number;
           pct_error: number;
+          pct_turns_error: number;
+          pct_turns_filler: number;
+          pct_turns_recovered: number;
           pct_turns_with_knowledge: number;
           turns: number;
+        }[];
+      };
+      voice_purge_expired: {
+        Args: { p_retention_days?: number };
+        Returns: {
+          attempts_anonymized: number;
+          calls_anonymized: number;
+          transcripts_deleted: number;
         }[];
       };
       voice_recent_turns: {

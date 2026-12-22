@@ -2,7 +2,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { buildInstructions } from "@/features/agent/domain/build-instructions";
 import type { Database } from "@/integrations/supabase/types";
-import { callerBlock, createActiveVersionLoader } from "./voice-reply.server";
+import {
+  callerBlock,
+  createActiveVersionLoader,
+  MAX_STEPS,
+  toolsOffAfterFirstStep,
+} from "./voice-reply.server";
 
 const caller = { key: "5511999990000", firstName: "Ana" };
 const version = { persona: "Persona do Guia.", typeGuides: { "4": "GUIA-DO-TIPO-4" } };
@@ -118,5 +123,42 @@ describe("leitura da versão ativa no caminho da fala", () => {
     const load = createActiveVersionLoader(admin);
     expect(await load()).toBeNull();
     expect(console.error).not.toHaveBeenCalled();
+  });
+});
+
+describe("ferramentas por passo (no máximo uma busca por turno)", () => {
+  test("o turno tem 2 passos", () => {
+    expect(MAX_STEPS).toBe(2);
+  });
+
+  test("o primeiro passo (índice 0) mantém as ferramentas disponíveis", () => {
+    expect(toolsOffAfterFirstStep({ stepNumber: 0 })).toBeUndefined();
+  });
+
+  test("o segundo passo (índice 1) desliga as ferramentas: o modelo só fala", () => {
+    expect(toolsOffAfterFirstStep({ stepNumber: 1 })).toEqual({ toolChoice: "none" });
+  });
+
+  test("passos além do limite continuam sem ferramentas", () => {
+    expect(toolsOffAfterFirstStep({ stepNumber: 5 })).toEqual({ toolChoice: "none" });
+  });
+});
+
+describe("callerBlock com o relógio da ligação", () => {
+  const ana = { key: "5511999990000", firstName: "Ana" };
+
+  test("sem aviso o bloco não muda", () => {
+    expect(callerBlock(ana, false, 4)).toBe(callerBlock(ana, false, 4, null));
+    expect(callerBlock(ana, false, 4)).not.toContain("tempo máximo");
+  });
+
+  test("no primeiro turno depois dos 27 min manda avisar, uma vez", () => {
+    expect(callerBlock(ana, false, 4, "warn_now")).toContain("Faltam uns 3 minutos");
+  });
+
+  test("nos turnos seguintes manda não repetir o aviso", () => {
+    const block = callerBlock(ana, false, 4, "already_warned");
+    expect(block).toContain("Não repita o aviso");
+    expect(block).not.toContain("Faltam uns 3 minutos");
   });
 });

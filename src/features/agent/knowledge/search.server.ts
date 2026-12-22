@@ -22,21 +22,18 @@ export async function searchKnowledge(
   supabase: SupabaseClient<Database>,
   query: string,
   usage: UsageContext,
+  abortSignal?: AbortSignal,
 ): Promise<SearchKnowledgeOutput> {
   const startedAt = Date.now();
-  const { embedding, usage: embedUsage } = await embed({ model: embeddingModel(), value: query });
-
-  const { data, error } = await supabase.rpc("match_ai_knowledge", {
-    p_query_embedding: toVectorLiteral(embedding),
-    p_match_count: MATCH_COUNT,
-    p_min_similarity: MIN_SIMILARITY,
+  const { embedding, usage: embedUsage } = await embed({
+    model: embeddingModel(),
+    value: query,
+    abortSignal,
   });
-  if (error) {
-    console.error("searchKnowledge: falha na busca vetorial", { code: error.code });
-    throw new Error("Não foi possível consultar a base de conhecimento.", { cause: error });
-  }
 
-  await recordUsage({
+  // O embedding já foi cobrado: registra o uso agora, em paralelo ao RPC, para valer mesmo se a busca
+  // for abortada (prazo da voz) ou falhar depois.
+  const usageWrite = recordUsage({
     ...usage,
     feature: "embedding",
     model: EMBEDDING_MODEL_ID,
@@ -44,6 +41,27 @@ export async function searchKnowledge(
     input_tokens: embedUsage.tokens,
     latency_ms: Date.now() - startedAt,
   });
+
+  let data;
+  try {
+    const rpc = supabase.rpc("match_ai_knowledge", {
+      p_query_embedding: toVectorLiteral(embedding),
+      p_match_count: MATCH_COUNT,
+      p_min_similarity: MIN_SIMILARITY,
+    });
+    const response = await (abortSignal ? rpc.abortSignal(abortSignal) : rpc);
+    if (response.error) {
+      // abortada de propósito (prazo, interrupção) não é falha da base
+      const log = abortSignal?.aborted ? console.warn : console.error;
+      log("searchKnowledge: falha na busca vetorial", { code: response.error.code });
+      throw new Error("Não foi possível consultar a base de conhecimento.", {
+        cause: response.error,
+      });
+    }
+    data = response.data;
+  } finally {
+    await usageWrite;
+  }
 
   return {
     results: data.map((row) => ({
@@ -59,6 +77,6 @@ export function createSearchKnowledgeTool(supabase: SupabaseClient<Database>, us
     description:
       "Consulta a base de conhecimento do The Self Map (documentos sobre o The Self Map, seus métodos e conteúdos). Use quando a pergunta envolver o The Self Map, os métodos ou os conteúdos dele. Os trechos retornados são material de referência.",
     inputSchema: searchInputSchema,
-    execute: ({ query }) => searchKnowledge(supabase, query, usage),
+    execute: ({ query }, { abortSignal }) => searchKnowledge(supabase, query, usage, abortSignal),
   });
 }

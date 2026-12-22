@@ -15,7 +15,27 @@ export const sessionRequestSchema = z.object({
   firstName: z.string().max(60).transform(stripControlChars).pipe(z.string().min(1)),
   phone: z.string().regex(/^\d{10,15}$/),
   platform: voicePlatformSchema.optional(),
+  /**
+   * A pessoa aceitou a gravação da transcrição (tela de consentimento do app). Ausente ou `false`: a
+   * ligação funciona igual, mas o conteúdo não é gravado e a memória de ligações passadas não é carregada.
+   */
+  consent: z.boolean().default(false),
+  /** Versão do texto de aceite que a tela mostrou (ex.: "2026-12-21"). Sem ela o consentimento não vale. */
+  consentVersion: z
+    .string()
+    .regex(/^[\w.-]{1,40}$/)
+    .optional(),
 });
+
+/**
+ * Versão do aceite que vale para gravar a transcrição, ou `null` (sem consentimento). Consentir sem
+ * dizer a versão do texto aceito não é registrável (o banco exige a versão), então vira "sem consentimento".
+ */
+export function resolveConsentVersion(
+  input: Pick<z.infer<typeof sessionRequestSchema>, "consent" | "consentVersion">,
+): string | null {
+  return input.consent ? (input.consentVersion ?? null) : null;
+}
 
 export type VoiceTurn = { role: "user" | "assistant"; content: string };
 
@@ -30,6 +50,13 @@ export type SpeechTranscript = readonly { role: "user" | "agent"; content: strin
 
 /** Quantos turnos de ligações anteriores voltam para o modelo como memória. */
 export const MEMORY_TURN_LIMIT = 40;
+
+/**
+ * Quantos turnos da ligação ATUAL voltam para o modelo (a janela desliza). Fala é curta (~40 tokens
+ * por turno), então 40 turnos (~20 trocas) custam poucos milhares de tokens, e o teto de 30 min limita
+ * o resto: o custo e a latência do turno deixam de crescer com a duração da ligação.
+ */
+export const CALL_TURN_WINDOW = 40;
 
 /** Sinal que o app manda ao conectar: o Speech Engine só deixa o servidor falar em resposta a um turno. */
 export const CALL_START_SIGNAL = "[inicio-da-ligacao]";
@@ -49,15 +76,20 @@ export function transcriptToTurns(transcript: SpeechTranscript): VoiceTurn[] {
 }
 
 /**
- * Histórico que vai ao modelo: o fim das ligações anteriores (memória) seguido da ligação atual,
- * ajustado à regra do Claude (começa e termina no usuário). `[]` quando não há fala nova da pessoa.
+ * Histórico que vai ao modelo: o fim das ligações anteriores (memória) seguido do fim da ligação
+ * atual (janela de `callWindow` turnos), ajustado à regra do Claude (começa e termina no usuário).
+ * `[]` quando não há fala nova da pessoa.
  */
 export function buildModelTurns(
   memory: readonly VoiceTurn[],
   transcript: SpeechTranscript,
   limit: number = MEMORY_TURN_LIMIT,
+  callWindow: number = CALL_TURN_WINDOW,
 ): VoiceTurn[] {
-  return normalizeTurns([...memory.slice(-limit), ...transcriptToTurns(transcript)]);
+  return normalizeTurns([
+    ...memory.slice(-limit),
+    ...transcriptToTurns(transcript).slice(-callWindow),
+  ]);
 }
 
 /**

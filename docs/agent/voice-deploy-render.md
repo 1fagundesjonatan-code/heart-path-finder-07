@@ -27,25 +27,27 @@ Render só pede os valores `sync: false` nesta criação. Para trocar um valor d
 
 ### Variáveis para colar no `guia-voz`
 
-| Variável                        | De onde vem                                                                           |
-| ------------------------------- | ------------------------------------------------------------------------------------- |
-| `VITE_SUPABASE_URL`             | Supabase, Project Settings, API (mesmo projeto do `.env.local`)                       |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase, Project Settings, API (chave publishable/anon)                              |
-| `SUPABASE_SERVICE_ROLE_KEY`     | Supabase, Project Settings, API (service role; segredo)                               |
-| `ANTHROPIC_API_KEY`             | Console da Anthropic, API keys                                                        |
-| `OPENAI_API_KEY`                | Painel da OpenAI, API keys (só embeddings da base de conhecimento)                    |
-| `ELEVENLABS_API_KEY`            | ElevenLabs, API keys                                                                  |
-| `ELEVENLABS_SPEECH_ENGINE_ID`   | **Deixe em branco** agora; o ID vem do primeiro deploy (passo 3)                      |
-| `PUBLIC_WS_URL`                 | `wss://guia-voz.onrender.com/ws` (confirme a URL real do serviço, ver o aviso abaixo) |
-| `VOICE_ALLOWED_ORIGINS`         | `https://guia-web.onrender.com` (URL real do `guia-web`, sem barra final)             |
+| Variável                        | De onde vem                                                                                   |
+| ------------------------------- | --------------------------------------------------------------------------------------------- |
+| `VITE_SUPABASE_URL`             | Supabase, Project Settings, API (mesmo projeto do `.env.local`)                               |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase, Project Settings, API (chave publishable/anon)                                      |
+| `SUPABASE_SERVICE_ROLE_KEY`     | Supabase, Project Settings, API (service role; segredo)                                       |
+| `ANTHROPIC_API_KEY`             | Console da Anthropic, API keys                                                                |
+| `OPENAI_API_KEY`                | Painel da OpenAI, API keys (só embeddings da base de conhecimento)                            |
+| `ELEVENLABS_API_KEY`            | ElevenLabs, API keys                                                                          |
+| `ELEVENLABS_SPEECH_ENGINE_ID`   | **Deixe em branco** agora; o ID vem do primeiro deploy (passo 3)                              |
+| `PUBLIC_WS_URL`                 | `wss://guia-voz.onrender.com/ws` (confirme a URL real do serviço, ver o aviso abaixo)         |
+| `VOICE_ALLOWED_ORIGINS`         | `https://guia-web.onrender.com` (URL real do `guia-web`, sem barra final)                     |
+| `VOICE_PHONE_DATA_ENABLED`      | `true` (decisão do dono: memória e histórico ligados; ver "Memória e histórico por telefone") |
+| `VOICE_PHONE_HASH_KEY`          | **O dono cria**: `openssl rand -hex 32` (mínimo 32 caracteres). Segredo, só no painel         |
+| `VOICE_CALLS_PAUSED`            | Em branco (ou `false`). `true` pausa ligações novas (ver "Pausar novas ligações")             |
 
 Já vêm no Blueprint, não precisa colar:
 
-| Variável                   | Valor              | Para quê                                                             |
-| -------------------------- | ------------------ | -------------------------------------------------------------------- |
-| `NODE_ENV`                 | `production`       | Em produção o CORS nega o que não estiver em `VOICE_ALLOWED_ORIGINS` |
-| `VOICE_PHONE_DATA_ENABLED` | `false`            | Histórico e memória por telefone desligados (ver abaixo)             |
-| `VOICE_TRUSTED_IP_HEADER`  | `cf-connecting-ip` | De onde vem o IP real do cliente nos limites de uso                  |
+| Variável                  | Valor              | Para quê                                                             |
+| ------------------------- | ------------------ | -------------------------------------------------------------------- |
+| `NODE_ENV`                | `production`       | Em produção o CORS nega o que não estiver em `VOICE_ALLOWED_ORIGINS` |
+| `VOICE_TRUSTED_IP_HEADER` | `cf-connecting-ip` | De onde vem o IP real do cliente nos limites de uso                  |
 
 A porta (`PORT`) é injetada pelo Render (padrão `10000`) e o servidor lê essa variável; o `EXPOSE` do `Dockerfile` é só documentação. O Node 24 vem da imagem base (`node:24-slim`), então não existe `NODE_VERSION` neste serviço (resolve o aviso de ML-DSA do Speech Engine).
 
@@ -66,7 +68,7 @@ O `guia-voz` roda de uma imagem Docker (`Dockerfile` na raiz, `runtime: docker` 
 | Item              | Como está                                                                                                                                                                                                                                                                        |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Imagem            | `node:24-slim` (Debian/glibc; alpine quebraria os binários do `@ffmpeg-installer`), multi-stage: `pnpm install --frozen-lockfile --prod` via corepack, depois runtime só com `node_modules`, `package.json`, `tsconfig.json` e `src/features/{voice,agent}` + `src/integrations` |
-| Processo          | `node --import tsx src/features/voice/voice-server.ts` como PID 1, usuário `node` (não root). O SIGTERM chega direto ao servidor e o shutdown de 5 s roda; `pnpm` ou o CLI do `tsx` no meio atrasariam o sinal                                                                   |
+| Processo          | `node --import tsx src/features/voice/voice-server.ts` como PID 1, usuário `node` (não root). O SIGTERM chega direto ao servidor e a drenagem roda (ver "Deploy com drenagem"); `pnpm` ou o CLI do `tsx` no meio atrasariam o sinal                                              |
 | Contexto do build | `.dockerignore` em lista de permissão: só entra o que o `Dockerfile` copia. `.env*`, `.git`, `supabase/`, docs, testes e o site nunca vão para a imagem                                                                                                                          |
 | Deploy automático | `branch: main` + `autoDeployTrigger: commit`: cada commit na `main` (só chega por merge de PR) rebuilda e troca a instância                                                                                                                                                      |
 | Filtro de build   | `buildFilter` só dispara com mudança em `src/features/voice`, `src/features/agent`, `src/integrations`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `Dockerfile`, `.dockerignore` e `tsconfig*.json`. Mudar o site, docs ou `supabase/` não redeploya o servidor    |
@@ -84,9 +86,36 @@ Mudanças no próprio `render.yaml` (variáveis, plano) são aplicadas pelo Blue
 
 Em incidente, desligue o deploy automático em **Settings, Build & Deploy, Auto-Deploy** enquanto investiga; mas o `autoDeployTrigger` do `render.yaml` volta a valer na próxima sincronização do Blueprint, então ajuste também o arquivo por PR.
 
-### Deploy derruba ligações
+### Deploy com drenagem
 
-Cada deploy (e rollback) troca a instância: os WebSockets caem. O Render envia SIGTERM e dá 30 s; o servidor usa até 5 s para gravar o fim das ligações abertas como `dropped` e sai. Quem estava falando é cortado e o app precisa ligar de novo. Mergeie fora de horário de uso e avise antes de mudar o servidor em horário de pico.
+Cada deploy (e rollback) troca a instância, mas **não corta mais as ligações abertas**. Sequência (Render, [zero-downtime deploys](https://render.com/docs/deploys)): a instância nova fica saudável (`/healthz` 200), recebe todo o tráfego novo e, 60 s depois, a antiga recebe SIGTERM.
+
+Ao receber SIGTERM, o servidor antigo:
+
+1. Passa a responder **503** em `POST /api/voice/session` (`{"error":"Estamos atualizando o Guia. Tente de novo em alguns segundos.","retryAfterSeconds":15}` e cabeçalho `retry-after: 15`). Na prática o tráfego novo já está na instância nova; isso cobre quem ainda chegar na antiga.
+2. Continua de pé: `/healthz` segue **200** (agora com `"draining":true`), `/api/voice/bind` e o WebSocket das ligações abertas seguem funcionando. Sessão criada nos últimos 30 s e ainda sem vínculo conta como ligação a caminho.
+3. Espera as ligações terminarem sozinhas, conferindo a cada 1 s, até o teto de **240 s** (`DRAIN_MAX_MS` em `src/features/voice/domain/drain.ts`).
+4. Só então fecha o servidor HTTP, grava o fim do que sobrou como `dropped` (até 5 s, `SHUTDOWN_DRAIN_MS`) e sai.
+
+O `render.yaml` define `maxShutdownDelaySeconds: 300` (máximo permitido pelo Render, padrão 30; sem isso o Render mandaria SIGKILL aos 30 s e a drenagem seria cortada). Os 240 s de teto mais os 5 s de gravação ficam abaixo dos 300 s. Uma ligação que passe de 240 s depois do SIGTERM ainda é cortada e marcada como `dropped`; ligações curtas terminam sozinhas e nada é cortado.
+
+Outras regras:
+
+- Um segundo SIGTERM/SIGINT (ex.: Ctrl-C de novo no `pnpm voice:dev`) sai na hora, sem drenar.
+- O deploy leva até ~5 minutos para a instância antiga sumir; é esperado ver duas instâncias nesse período. O estado de sessões e limites é por instância (memória), então os limites de uso recomeçam do zero na nova.
+- Segue valendo mergear fora do horário de pico e conferir os logs: `voz: drenando ligações antes de desligar` e `voz: drenagem terminou` (com `remainingCalls`).
+
+### Subida do Speech Engine e health check
+
+Ao subir, o servidor já escuta a porta, mas só fica **pronto** depois de criar/atualizar o Speech Engine no ElevenLabs e anexá-lo. Se o ElevenLabs falhar nesse momento, ele tenta de novo até 5 vezes, com esperas de 3, 7, 15 e 30 s (~55 s; `ENGINE_BOOT_RETRY_DELAYS_MS` em `domain/voice-config.ts`). Configuração inválida (por exemplo `PUBLIC_WS_URL` sem `wss://`) não repete: sai na hora.
+
+Enquanto não está pronto:
+
+- `GET /healthz` responde **503** `{"ok":false,"ready":false,...}`; pronto, responde 200 `{"ok":true,"ready":true,"draining":false,"paused":false}`;
+- `POST /api/voice/session` responde 503 "O Guia está iniciando...";
+- esgotadas as 5 tentativas, o processo sai com erro (`voz: não foi possível subir o Speech Engine, encerrando`) e o Render marca o deploy como falho.
+
+**O que a documentação do Render confirma** ([Health Checks](https://render.com/docs/health-checks)): o health check HTTP é saudável com qualquer 2xx ou 3xx em até 5 s, e 4xx/5xx é não saudável. Num deploy novo o Render **não roteia tráfego** para a instância nova até todas passarem nos health checks ao mesmo tempo; se isso não acontecer em **15 minutos**, ele cancela o deploy e **continua mandando tráfego para as instâncias antigas** (e avisa pelas notificações). Ou seja: um 503 no boot segura o deploy novo sem derrubar quem está ligando (deploy sem downtime), e o limite de 15 min cobre folgado os ~55 s de tentativas. Numa instância já no ar, falhas repetidas do health check reiniciam a instância; por isso `ready` só volta a ser falso no boot, nunca durante a operação, e a pausa e a drenagem seguem respondendo 200.
 
 ## 2. Primeiro deploy
 
@@ -135,17 +164,60 @@ Esperado: 60 vezes `400` e a última `429`. Depois, abra o app pela rede do celu
 
 Por fim, abra `https://guia-web.onrender.com` no navegador e ligue.
 
-## Dados por telefone: desligados de propósito
+## Memória e histórico por telefone: ligados no Render
 
-O app manda o telefone sem login (não há OTP nem sessão do Supabase). Com `VOICE_PHONE_DATA_ENABLED=true`, quem souber ou adivinhar um número conseguiria ler as conversas dele em `/api/voice/history`, e a ligação carregaria a memória e o tipo do Eneagrama daquele telefone. Numa URL pública isso é vazamento de dado sensível.
+**Decisão do dono: a memória e o histórico ficam LIGADOS no Render** (`VOICE_PHONE_DATA_ENABLED=true`). A variável é `sync: false` no `render.yaml`: quem controla é o painel do Render (**Environment**), e a sincronização do Blueprint não a sobrescreve. Valor exato `true` liga; qualquer outro desliga.
 
-Com a flag desligada (valor `false` no Blueprint; só o valor exato `true` liga):
+Com a flag ligada:
 
-- `/api/voice/history` responde 200 com `{"turns":[]}` (o app não quebra);
-- a ligação não lê memória de conversas anteriores nem o resultado do teste: o Guia trata como primeira conversa e pergunta o tipo;
-- a gravação da ligação (métricas e transcrição) continua normal.
+- `/api/voice/history` devolve os últimos turnos do telefone;
+- a ligação carrega a memória das ligações anteriores e o tipo do Eneagrama (quando há resultado de teste e consentimento `ai_memory`).
 
-**Quando ligar:** só depois de o app autenticar a pessoa (OTP no telefone ou sessão do Supabase) e de o servidor validar essa prova em vez de confiar no telefone enviado. Para ligar, mude o valor para `"true"` no `render.yaml` e faça o deploy; trocar só no painel seria desfeito na próxima sincronização do Blueprint. É uma decisão do dono. Localmente o `.env.local` mantém `true`.
+Só entram ligações com `transcript_consent = true` (filtro no banco, em `voice_recent_turns`). E, na ligação atual, **sem consentimento na sessão** (`consent: true` com `consentVersion`) a memória não é carregada: o Guia trata como primeira conversa e nenhuma transcrição é gravada.
+
+> [!warning] Risco aceito até existir verificação do telefone
+> O app envia o telefone **sem login e sem prova de posse**. Enquanto não houver verificação (OTP por WhatsApp, que vem em seguida), **quem souber o telefone de outra pessoa acessa a memória dela**: lê as conversas dela em `/api/voice/history`, e a ligação carrega a memória e o tipo do Eneagrama daquele número. O consentimento filtra o conteúdo (só conversas consentidas), mas não prova quem está ligando. O limite de 60 consultas por hora por IP em `/history` reduz varredura, não impede o acesso a um número conhecido. Prioridade seguinte: OTP, e o servidor passar a validar a prova em vez de confiar no telefone enviado.
+
+Para desligar numa emergência: **Environment**, `VOICE_PHONE_DATA_ENABLED=false`, **Save and deploy** (o deploy drena as ligações). Localmente o `.env.local` mantém `true`.
+
+## Pausar novas ligações (manutenção)
+
+`VOICE_CALLS_PAUSED=true` faz `POST /api/voice/session` responder **503** com `{"error":"O Guia está em manutenção, volte em alguns minutos","retryAfterSeconds":120}` e `retry-after: 120`. As ligações **em andamento seguem**: `/bind`, o WebSocket e a drenagem não mudam, e `/healthz` continua 200 (`"paused":true`), então o Render não tira o serviço do ar.
+
+Pelo painel do Render:
+
+1. `guia-voz`, **Environment**, edite `VOICE_CALLS_PAUSED` para `true` (crie a variável se não existir).
+2. Salve com **Save and deploy** (reaproveita o build; **Save only** não aplica até o próximo deploy). A [documentação do Render](https://render.com/docs/configure-environment-variables) descreve as três opções de salvar. Um "Restart service" **não** pega a mudança de variável.
+3. O deploy é sem downtime e **drena**: a instância antiga fica até 240 s esperando as ligações abertas terminarem, e a nova já nasce pausada. Confirme nos logs `voz: VOICE_CALLS_PAUSED=true, ligações novas recusadas` e, no `curl`, `/healthz` com `"paused":true`.
+4. Para voltar: `VOICE_CALLS_PAUSED` em branco ou `false`, **Save and deploy**.
+
+Cada recusa fica em `voice_call_attempts` com `outcome = 'paused'`.
+
+## Duração máxima da ligação (30 min)
+
+`MAX_CALL_MS = 30 min` em `src/features/voice/domain/call-limits.ts`. O Speech Engine só deixa o servidor falar em resposta a um turno da pessoa, então tudo acontece no **próximo turno** depois do marco:
+
+- **A partir de 27 min:** no primeiro turno, o Guia recebe no prompt a instrução de avisar, de forma natural, que faltam uns 3 minutos e conduzir para um fechamento; nos turnos seguintes, a de não repetir o aviso.
+- **A partir de 30 min:** no primeiro turno, o Guia fala uma despedida fixa (sem chamar o modelo) e, 20 s depois (`FAREWELL_CLOSE_DELAY_MS`; `sendResponse(string)` resolve na hora, então não há sinal de fim do áudio), o servidor fecha a sessão. A ligação termina com `end_reason = 'completed'`. Se a pessoa estiver em crise (sinais detectados na fala), a despedida é a de crise (`crisisFarewellFor`: texto de crise com CVV 188 e SAMU 192) e o fechamento vem 40 s depois (`CRISIS_FAREWELL_CLOSE_DELAY_MS`), para a orientação tocar inteira. A despedida é falada uma só vez por ligação.
+- **Pessoa calada depois dos 30 min:** o servidor não pode falar sozinho; fecha a sessão 90 s depois do teto, também como `completed`. Esse timer pula ligação que já está em despedida (o timer da despedida fecha).
+- **Fim avisado pelo app:** `POST /api/voice/end` com `{ conversationId, reason: "user" | "time_limit" }` (corpo até 8 KiB, 30 por IP por hora) marca o motivo do fim: `user` vira `user_hangup`, `time_limit` vira `completed`, mesmo que o Speech Engine mande só disconnect. Responde sempre `204` (ligação desconhecida ou já fechada é sem efeito); corpo inválido é `400`, excesso de uso é `429`. O primeiro motivo vale.
+
+O histórico enviado ao modelo é uma janela dos últimos 40 turnos da ligação (`CALL_TURN_WINDOW`), mais a memória de ligações anteriores (40 turnos).
+
+## Consentimento e retenção
+
+- O app envia `consent` (boolean) e `consentVersion` (texto curto da versão do aceite) no `POST /api/voice/session`. A ligação **nunca** é recusada por falta de consentimento. Sem `consent: true` **e** `consentVersion`, o servidor grava só as métricas (sem transcrição) e não carrega memória. O banco também recusa transcrição sem consentimento (SQLSTATE 23514); o servidor trata isso como "não grava", sem log de erro.
+- Na abertura da ligação o servidor grava `voice_calls.transcript_consent` e `consent_version`.
+- **Retenção** (`voice_purge_expired`, prazo padrão provisório de 180 dias): o `pg_cron` **não está instalado** no projeto, então nada roda sozinho ainda. O dono precisa escolher **uma** das opções:
+  1. habilitar a extensão `pg_cron` em **Database, Extensions** do Dashboard do Supabase e rodar uma vez `select cron.schedule('voice_purge_expired', '15 6 * * *', 'select public.voice_purge_expired()');` (a migration já deixou a função pronta, mas só agenda sozinha se a extensão existir no momento em que ela rodou; detalhes em `docs/agent/voice-analytics.md`);
+  2. um **Render Cron Job** diário que chama `select voice_purge_expired()` com a service role.
+     Até uma das duas existir, as transcrições e telefones não expiram. Esta tarefa não criou nenhum agendamento.
+
+## Tentativas de ligação e `VOICE_PHONE_HASH_KEY`
+
+Cada `POST /api/voice/session` (e cada `/bind` sem sessão) gera uma linha em `voice_call_attempts` com o desfecho (`session_created`, `rate_limited`, `draining`, `paused`, `token_error`, `invalid_request`, `bind_not_found`). A gravação é "dispara e esquece", com até 3 tentativas, e nunca atrasa a resposta. O 503 de "ainda subindo" não é gravado (o banco não tem esse desfecho): fica só no log.
+
+O telefone vai como `phone_hash = HMAC-SHA256(VOICE_PHONE_HASH_KEY, telefone)`. **O dono precisa criar `VOICE_PHONE_HASH_KEY` no painel do Render** (`openssl rand -hex 32`, mínimo 32 caracteres; segredo, nunca no repositório). Sem ela, o servidor sobe, grava as tentativas sem hash e escreve um aviso no log (`voz: VOICE_PHONE_HASH_KEY ausente ou curta`). Trocar a chave quebra o agrupamento entre períodos.
 
 ## Limites de uso (já ligados)
 
@@ -158,11 +230,32 @@ O IP vem do cabeçalho de `VOICE_TRUSTED_IP_HEADER`; sem ele, só vale o IP da c
 
 ## Cuidados
 
-- **Redeploy derruba as ligações em andamento** (ver "Deploy derruba ligações"). Todo merge na `main` que mexe em `src/features/voice`, `src/features/agent`, `src/integrations` ou nas dependências dispara deploy.
+- **Redeploy drena as ligações em andamento** (ver "Deploy com drenagem"; só passa de 240 s é cortado). Todo merge na `main` que mexe em `src/features/voice`, `src/features/agent`, `src/integrations` ou nas dependências dispara deploy.
 - Uma só instância: o estado das sessões e os limites ficam na memória. Não escale para 2 instâncias.
 - A URL do servidor é pública dentro do app. O CORS (`VOICE_ALLOWED_ORIGINS`) só protege contra outros sites no navegador; quem chama de fora do navegador é contido pelos limites acima.
 - Leituras do banco no caminho da fala (memória, tipo, versão ativa do agente) têm prazo de 1,5 s: passou disso, a fala segue sem o dado e o servidor registra o erro.
+- Guarda anti-silêncio por turno (`src/features/voice/domain/turn-guard.ts`): se o modelo não fala em 3,5 s, o Guia diz uma frase curta de espera (uma vez por turno, 3 variações) e o texto real segue no mesmo turno; erro retentável do modelo antes de qualquer texto tenta de novo uma vez; sem texto até 15 s, ou falha nas duas tentativas, o Guia diz "Desculpa, me perdi aqui por um segundo. Pode repetir o que você disse por último?". Nada disso acontece se a pessoa interrompeu. Fica em colunas próprias de `voice_call_turns`: `filler`, `retried` e `recovered` (`timeout` ou `model_error`); `error_code` guarda só erro real (nome da classe do erro do modelo). `first_text_ms` é sempre o do modelo, nunca o da frase de espera. O prazo de 15 s só vale até o primeiro texto: com o modelo já falando, uma resposta longa não é cortada. Só tentam de novo falhas 429, 5xx e de rede; 4xx não repete. A nova tentativa reaproveita a busca de conhecimento do turno (não conta nem cobra duas vezes).
 - Depois do deploy, aponte o app nativo e o EAS para as URLs novas: `EXPO_PUBLIC_VOICE_API_URL` (`guia-voz`) e `EXPO_PUBLIC_WEB_APP_URL` (`guia-web`) em `eas.json`.
+
+## Staging: `guia-voz-staging` (passo a passo, sem mexer no `render.yaml`)
+
+Objetivo: testar deploy, pausa e mudanças do servidor sem tocar nas ligações reais. **Não crie o serviço pelo `render.yaml`** (o Blueprint de produção segue com um serviço só). Crie à mão no painel:
+
+1. **Branch própria.** No GitHub: `git switch main && git switch -c staging && git push -u origin staging`. Mantenha-a atualizada com a `main` (merge ou rebase) e use-a para validar uma mudança antes do PR.
+2. **Engine próprio no ElevenLabs.** Nunca reaproveite o `ELEVENLABS_SPEECH_ENGINE_ID` de produção (o servidor de staging atualizaria o engine de produção com a URL dele e desviaria as ligações reais). Deixe `ELEVENLABS_SPEECH_ENGINE_ID` em branco no primeiro deploy: o servidor cria um engine novo ("Mentor The Self Map") e imprime o ID nos logs. Renomeie-o no ElevenLabs para "Mentor The Self Map STAGING" e cole o ID na variável.
+3. **Novo serviço.** Render, **New**, **Web Service**, repositório `heart-path-finder-07`, nome `guia-voz-staging`, **Branch** `staging`, runtime **Docker** (`./Dockerfile`, contexto `.`), região `virginia`, plano `starter`. Em **Advanced**: **Health Check Path** `/healthz`, **Max Shutdown Delay** 300 s, **Auto-Deploy** por commit na `staging`. Opcional: o mesmo filtro de build (**Build Filters**) do `render.yaml`.
+4. **Variáveis** (**Environment**): as mesmas de produção, **com valores de staging**:
+   - `NODE_ENV=production`;
+   - `PUBLIC_WS_URL=wss://guia-voz-staging.onrender.com/ws` (confira a URL real);
+   - `ELEVENLABS_API_KEY` (pode ser a mesma conta) e `ELEVENLABS_SPEECH_ENGINE_ID` do passo 2;
+   - `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY` do **projeto Supabase de staging** (não use as de produção: staging grava ligações e transcrições de teste); as migrations de `supabase/migrations/` precisam estar aplicadas nele;
+   - `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` (de preferência chaves com limite de gasto próprio);
+   - `VOICE_ALLOWED_ORIGINS` com a origem do site de teste (um `guia-web-staging` ou o ngrok), `VOICE_TRUSTED_IP_HEADER=cf-connecting-ip`, `VOICE_PHONE_DATA_ENABLED=true`, `VOICE_PHONE_HASH_KEY` (uma chave **diferente** da de produção).
+5. **App apontando para staging.** Um perfil `staging` no `eas.json` do app com `EXPO_PUBLIC_VOICE_API_URL=https://guia-voz-staging.onrender.com`, ou o site estático de teste com essa URL.
+6. **Fumaça.** `curl https://guia-voz-staging.onrender.com/healthz` (200 com `"ready":true`), uma ligação de teste e conferir a linha em `voice_calls` do Supabase de staging.
+7. **Fluxo.** Mudança do servidor: branch de feature, merge na `staging`, validar com ligações de teste (inclusive pausa: `VOICE_CALLS_PAUSED=true`), só então PR para a `main`.
+
+Custo: um segundo serviço `starter` ligado o tempo todo. Se não for usar toda semana, suspenda-o (**Settings, Suspend**) e reative quando for testar. Staging e produção não compartilham estado: sessões e limites são por instância.
 
 ## Teste local do `voice:start` sem desviar o engine
 
