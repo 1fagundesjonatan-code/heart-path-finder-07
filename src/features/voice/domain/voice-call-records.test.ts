@@ -47,6 +47,27 @@ describe("resolveEndReason", () => {
     });
   });
 
+  test("aviso do app de que a pessoa desligou vira user_hangup mesmo sem close", () => {
+    expect(resolveEndReason({ cleanClose: false, sessionError: false, userEnded: true })).toEqual({
+      endReason: "user_hangup",
+      errorCode: null,
+    });
+    expect(
+      resolveEndReason({ cleanClose: false, sessionError: true, userEnded: true }).endReason,
+    ).toBe("user_hangup");
+  });
+
+  test("encerramento pelo servidor vence o aviso de desligar", () => {
+    expect(
+      resolveEndReason({
+        cleanClose: false,
+        sessionError: false,
+        userEnded: true,
+        serverEnded: true,
+      }).endReason,
+    ).toBe("completed");
+  });
+
   test("queda precedida de erro do Speech Engine vira error com código", () => {
     expect(resolveEndReason({ cleanClose: false, sessionError: true })).toEqual({
       endReason: "error",

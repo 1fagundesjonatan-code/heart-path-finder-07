@@ -5,8 +5,10 @@ import {
   type CallTimeStatus,
   type TimeNotice,
 } from "./domain/call-limits";
+import type { EndReason } from "./domain/end-request";
 import { retryWithBackoff } from "./domain/retry";
 import { isTransientStoreCode } from "./domain/store-failure";
+import { readOrFallback } from "./domain/with-timeout";
 import {
   createTurnCounter,
   resolveEndReason,
@@ -27,6 +29,17 @@ import type { VoiceReplyHooks } from "./voice-reply.server";
 const BIND_POLL_MS = 100;
 /** Espera antes da 2ª e da 3ª tentativa de uma gravação (até 3 tentativas): cobre um soluço de rede sem segurar o fechamento. */
 export const STORE_RETRY_DELAYS_MS: readonly number[] = [250, 750];
+/**
+ * Quanto `openCall` espera o tipo do Eneagrama. Passou disso, a ligação abre com tipo `null`: o registro da
+ * ligação (e as métricas dela) vale mais que esse campo, e o banco só aceita o tipo na abertura.
+ */
+export const OPEN_CALL_TYPE_WAIT_MS = 1_500;
+/**
+ * Janela que o fim da ligação espera pelo `POST /api/voice/end` quando o disconnect chega sem motivo
+ * (`serverEnded`/`userEnded`). O app manda o `/end` (HTTP) e logo derruba o WebSocket; o fechamento do
+ * socket costuma chegar ao servidor primeiro. Passada a janela, o `/end` é ignorado.
+ */
+export const END_NOTICE_WAIT_MS = 2_000;
 
 type CallEntry = {
   conversationId: string;
@@ -47,6 +60,8 @@ type CallEntry = {
   /** Já houve um turno com o aviso de "faltam minutos" para o modelo. */
   hasWarned: boolean;
   limitTimer: ReturnType<typeof setTimeout> | null;
+  /** Disconnect já chegou sem motivo explícito: a decisão do `end_reason` espera o `/end` até o timer disparar. */
+  pendingClose: { cleanClose: boolean; timer: ReturnType<typeof setTimeout> } | null;
 };
 
 /** Registra a falha sem telefone, nome nem conteúdo e segue: métrica nunca derruba nem atrasa a ligação. */
@@ -83,6 +98,8 @@ export type VoiceCallTrackerOptions = {
    * turno, então quem fecha a sessão é o servidor. Quem chama fecha o WebSocket e marca `markServerEnded`.
    */
   onSilentLimit?: (conversationId: string) => void;
+  /** Janela de espera pelo `/end` depois de um disconnect sem motivo; `0` decide na hora. Padrão: `END_NOTICE_WAIT_MS`. */
+  endWaitMs?: number;
 };
 
 export function createVoiceCallTracker(
@@ -90,6 +107,7 @@ export function createVoiceCallTracker(
   options: VoiceCallTrackerOptions,
 ) {
   const retryDelaysMs = options.retryDelaysMs ?? STORE_RETRY_DELAYS_MS;
+  const endWaitMs = options.endWaitMs ?? END_NOTICE_WAIT_MS;
   const calls = new Map<string, CallEntry>();
   /** Gravações em andamento, para o desligamento esperar por elas. */
   const pendingWrites = new Set<Promise<unknown>>();
@@ -168,6 +186,38 @@ export function createVoiceCallTracker(
     return timer;
   }
 
+  /** Decide o `end_reason` com os sinais de agora, tira a ligação do mapa e grava o fechamento. */
+  function finalize(conversationId: string, cleanClose: boolean): void {
+    const entry = calls.get(conversationId);
+    if (!entry) return;
+    calls.delete(conversationId);
+    if (entry.limitTimer) clearTimeout(entry.limitTimer);
+    if (entry.pendingClose) clearTimeout(entry.pendingClose.timer);
+    const signals: CallEndSignals = { ...entry.signals, cleanClose };
+    const endedAt = new Date();
+    track(
+      entry.callId.then(async (callId) => {
+        if (!callId) return;
+        const closed = await guarded(conversationId, "closeCall", false, () =>
+          repository
+            .closeCall({
+              callId,
+              // sem consentimento a conversa não é gravada: só o fechamento e as métricas
+              transcript: entry.consent ? transcriptToTurns(entry.transcript ?? []) : [],
+              endedAt,
+              signals,
+            })
+            .then(() => true),
+        );
+        if (!closed) return;
+        console.info("voz: ligação salva", {
+          conversationId,
+          endReason: resolveEndReason(signals).endReason,
+        });
+      }),
+    );
+  }
+
   return {
     /** Quantas ligações estão abertas (vinculadas e ainda não encerradas). */
     openCount: () => calls.size,
@@ -195,7 +245,12 @@ export function createVoiceCallTracker(
         conversationId,
         caller,
         enneagramType,
-        callId: enneagramType.then((type) =>
+        callId: readOrFallback(enneagramType, OPEN_CALL_TYPE_WAIT_MS, null, (reason) =>
+          console.error("voz: tipo do Eneagrama demorou ou falhou, abrindo a ligação sem ele", {
+            conversationId,
+            reason,
+          }),
+        ).then((type) =>
           guarded(conversationId, "openCall", null, () =>
             repository.openCall({ ...input, enneagramType: type, startedAt }),
           ),
@@ -219,6 +274,7 @@ export function createVoiceCallTracker(
         startedAtMs: startedAt.getTime(),
         hasWarned: false,
         limitTimer: silentLimitTimer(conversationId),
+        pendingClose: null,
       });
     },
 
@@ -243,6 +299,22 @@ export function createVoiceCallTracker(
     markServerEnded(conversationId: string): void {
       const entry = calls.get(conversationId);
       if (entry) update(conversationId, { signals: { ...entry.signals, serverEnded: true } });
+    },
+
+    /**
+     * O app avisou que encerrou a ligação (`POST /api/voice/end`). Marca o motivo do fim para o fechamento,
+     * mesmo que o Speech Engine mande só disconnect sem close. Devolve `false` (sem efeito) se a ligação é
+     * desconhecida ou já fechada; o primeiro motivo vale, um segundo aviso não troca o primeiro.
+     */
+    requestEnd(conversationId: string, reason: EndReason): boolean {
+      const entry = calls.get(conversationId);
+      if (!entry) return false;
+      if (entry.signals.serverEnded || entry.signals.userEnded) return true;
+      const signal = reason === "user" ? { userEnded: true } : { serverEnded: true };
+      update(conversationId, { signals: { ...entry.signals, ...signal } });
+      // o disconnect já chegou e esperava só este aviso: decide agora
+      if (entry.pendingClose) finalize(conversationId, entry.pendingClose.cleanClose);
+      return true;
     },
 
     /** Espera o bind (o app avisa em paralelo ao ElevenLabs conectar). */
@@ -281,35 +353,21 @@ export function createVoiceCallTracker(
       };
     },
 
-    /** Fim da ligação (close limpo ou queda). Só o primeiro evento conta: o segundo não acha a ligação. */
+    /**
+     * Fim da ligação (close limpo ou queda). Só o primeiro evento conta. Sem motivo explícito, a decisão
+     * espera até `endWaitMs` pelo `/end` (a entrada continua alcançável por ele); com motivo, decide na hora.
+     */
     finish(conversationId: string, event: { cleanClose: boolean }): void {
       const entry = calls.get(conversationId);
-      if (!entry) return;
-      calls.delete(conversationId);
-      if (entry.limitTimer) clearTimeout(entry.limitTimer);
-      const signals: CallEndSignals = { ...entry.signals, cleanClose: event.cleanClose };
-      const endedAt = new Date();
-      track(
-        entry.callId.then(async (callId) => {
-          if (!callId) return;
-          const closed = await guarded(conversationId, "closeCall", false, () =>
-            repository
-              .closeCall({
-                callId,
-                // sem consentimento a conversa não é gravada: só o fechamento e as métricas
-                transcript: entry.consent ? transcriptToTurns(entry.transcript ?? []) : [],
-                endedAt,
-                signals,
-              })
-              .then(() => true),
-          );
-          if (!closed) return;
-          console.info("voz: ligação salva", {
-            conversationId,
-            endReason: resolveEndReason(signals).endReason,
-          });
-        }),
-      );
+      if (!entry || entry.pendingClose) return;
+      const hasReason = entry.signals.serverEnded || entry.signals.userEnded;
+      if (hasReason || endWaitMs <= 0) {
+        finalize(conversationId, event.cleanClose);
+        return;
+      }
+      const timer = setTimeout(() => finalize(conversationId, event.cleanClose), endWaitMs);
+      timer.unref();
+      update(conversationId, { pendingClose: { cleanClose: event.cleanClose, timer } });
     },
 
     /**
@@ -319,7 +377,8 @@ export function createVoiceCallTracker(
      */
     async shutdown(timeoutMs: number): Promise<{ closedCalls: number; drained: boolean }> {
       const openIds = [...calls.keys()];
-      for (const id of openIds) this.finish(id, { cleanClose: false });
+      // no desligamento não há como esperar o /end: as que já esperavam fecham com o evento que tinham
+      for (const id of openIds) finalize(id, calls.get(id)?.pendingClose?.cleanClose ?? false);
       let timer: ReturnType<typeof setTimeout> | undefined;
       const timedOut = new Promise<"timeout">((resolve) => {
         timer = setTimeout(() => resolve("timeout"), timeoutMs);

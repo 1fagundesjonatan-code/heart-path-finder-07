@@ -198,8 +198,9 @@ Cada recusa fica em `voice_call_attempts` com `outcome = 'paused'`.
 `MAX_CALL_MS = 30 min` em `src/features/voice/domain/call-limits.ts`. O Speech Engine só deixa o servidor falar em resposta a um turno da pessoa, então tudo acontece no **próximo turno** depois do marco:
 
 - **A partir de 27 min:** no primeiro turno, o Guia recebe no prompt a instrução de avisar, de forma natural, que faltam uns 3 minutos e conduzir para um fechamento; nos turnos seguintes, a de não repetir o aviso.
-- **A partir de 30 min:** no primeiro turno, o Guia fala uma despedida fixa (sem chamar o modelo) e, 12 s depois (tempo do áudio), o servidor fecha a sessão. A ligação termina com `end_reason = 'completed'`. Se a pessoa estiver em crise (sinais detectados na fala), o Guia segue o fluxo normal de crise e não encerra.
-- **Pessoa calada depois dos 30 min:** o servidor não pode falar sozinho; fecha a sessão 90 s depois do teto, também como `completed`.
+- **A partir de 30 min:** no primeiro turno, o Guia fala uma despedida fixa (sem chamar o modelo) e, 20 s depois (`FAREWELL_CLOSE_DELAY_MS`; `sendResponse(string)` resolve na hora, então não há sinal de fim do áudio), o servidor fecha a sessão. A ligação termina com `end_reason = 'completed'`. Se a pessoa estiver em crise (sinais detectados na fala), a despedida é a de crise (`crisisFarewellFor`: texto de crise com CVV 188 e SAMU 192) e o fechamento vem 40 s depois (`CRISIS_FAREWELL_CLOSE_DELAY_MS`), para a orientação tocar inteira. A despedida é falada uma só vez por ligação.
+- **Pessoa calada depois dos 30 min:** o servidor não pode falar sozinho; fecha a sessão 90 s depois do teto, também como `completed`. Esse timer pula ligação que já está em despedida (o timer da despedida fecha).
+- **Fim avisado pelo app:** `POST /api/voice/end` com `{ conversationId, reason: "user" | "time_limit" }` (corpo até 8 KiB, 30 por IP por hora) marca o motivo do fim: `user` vira `user_hangup`, `time_limit` vira `completed`, mesmo que o Speech Engine mande só disconnect. Responde sempre `204` (ligação desconhecida ou já fechada é sem efeito); corpo inválido é `400`, excesso de uso é `429`. O primeiro motivo vale.
 
 O histórico enviado ao modelo é uma janela dos últimos 40 turnos da ligação (`CALL_TURN_WINDOW`), mais a memória de ligações anteriores (40 turnos).
 

@@ -1,9 +1,11 @@
 import { createHmac } from "node:crypto";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   buildAttempt,
   buildAttemptInsert,
+  ATTEMPT_SAMPLE_GLOBAL_PER_MINUTE,
   createAttemptRecorder,
+  createAttemptSampler,
   phoneHashOf,
 } from "./voice-attempts";
 
@@ -92,5 +94,78 @@ describe("hash do telefone", () => {
 
   test("sem chave não há hash (nunca um hash sem chave)", () => {
     expect(phoneHashOf("5511999990000", null)).toBeNull();
+  });
+});
+
+describe("amostragem das tentativas anônimas", () => {
+  const t0 = 1_000_000;
+
+  test("só a primeira de cada desfecho por IP por minuto é gravada", () => {
+    const sampler = createAttemptSampler();
+    expect(sampler.shouldRecord("invalid_request", "1.1.1.1", t0)).toBe(true);
+    expect(sampler.shouldRecord("invalid_request", "1.1.1.1", t0 + 1_000)).toBe(false);
+    expect(sampler.shouldRecord("invalid_request", "1.1.1.1", t0 + 59_000)).toBe(false);
+    expect(sampler.shouldRecord("invalid_request", "1.1.1.1", t0 + 60_001)).toBe(true);
+  });
+
+  test("outro IP e outro desfecho têm a própria cota", () => {
+    const sampler = createAttemptSampler();
+    expect(sampler.shouldRecord("draining", "1.1.1.1", t0)).toBe(true);
+    expect(sampler.shouldRecord("draining", "2.2.2.2", t0)).toBe(true);
+    expect(sampler.shouldRecord("paused", "1.1.1.1", t0)).toBe(true);
+  });
+
+  test("session_created e token_error nunca são amostrados (já passaram pelo limite de sessões)", () => {
+    const sampler = createAttemptSampler();
+    for (let i = 0; i < 5; i += 1) {
+      expect(sampler.shouldRecord("session_created", "1.1.1.1", t0)).toBe(true);
+      expect(sampler.shouldRecord("token_error", "1.1.1.1", t0)).toBe(true);
+    }
+  });
+
+  test("IPs variados não passam do teto global por minuto", () => {
+    const sampler = createAttemptSampler();
+    const recorded = Array.from({ length: ATTEMPT_SAMPLE_GLOBAL_PER_MINUTE + 40 }, (_, i) =>
+      sampler.shouldRecord("bind_not_found", `10.0.0.${i}`, t0),
+    ).filter(Boolean);
+    expect(recorded).toHaveLength(ATTEMPT_SAMPLE_GLOBAL_PER_MINUTE);
+    expect(sampler.shouldRecord("bind_not_found", "9.9.9.9", t0 + 60_001)).toBe(true);
+  });
+
+  test("um flood de invalid_request não esconde bind_not_found nem draining", () => {
+    const sampler = createAttemptSampler();
+    for (let i = 0; i < ATTEMPT_SAMPLE_GLOBAL_PER_MINUTE + 40; i += 1) {
+      sampler.shouldRecord("invalid_request", `10.0.0.${i}`, t0);
+    }
+    expect(sampler.shouldRecord("invalid_request", "8.8.8.8", t0)).toBe(false);
+    expect(sampler.shouldRecord("bind_not_found", "8.8.8.8", t0)).toBe(true);
+    expect(sampler.shouldRecord("draining", "8.8.8.8", t0)).toBe(true);
+  });
+
+  describe("aviso de descarte", () => {
+    beforeEach(() => {
+      vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    test("avisa com a contagem, no máximo uma vez por minuto, sem dado pessoal", () => {
+      const sampler = createAttemptSampler();
+      sampler.shouldRecord("invalid_request", "1.1.1.1", t0);
+      for (let i = 1; i <= 5; i += 1) sampler.shouldRecord("invalid_request", "1.1.1.1", t0 + i);
+      expect(console.warn).toHaveBeenCalledTimes(1);
+      expect(console.warn).toHaveBeenCalledWith(expect.any(String), { dropped: 1 });
+
+      sampler.shouldRecord("invalid_request", "1.1.1.1", t0 + 60_000);
+      sampler.shouldRecord("invalid_request", "1.1.1.1", t0 + 60_001);
+      expect(console.warn).toHaveBeenCalledTimes(2);
+      expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toContain("1.1.1.1");
+    });
+
+    test("não avisa quando nada é descartado", () => {
+      const sampler = createAttemptSampler();
+      sampler.shouldRecord("session_created", "1.1.1.1", t0);
+      sampler.shouldRecord("invalid_request", "1.1.1.1", t0);
+      expect(console.warn).not.toHaveBeenCalled();
+    });
   });
 });

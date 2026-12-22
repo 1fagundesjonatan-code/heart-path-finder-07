@@ -36,6 +36,8 @@ export type CallEndSignals = {
   sessionError: boolean;
   /** O servidor encerrou por conta própria (duração máxima): despedida falada e sessão fechada. */
   serverEnded?: boolean;
+  /** O app avisou (`POST /api/voice/end`, `reason: "user"`) que a pessoa desligou: vale mesmo que o Speech Engine só mande disconnect. */
+  userEnded?: boolean;
 };
 
 export const SESSION_ERROR_CODE = "speech_engine_error";
@@ -44,6 +46,8 @@ export const SESSION_ERROR_CODE = "speech_engine_error";
  * Regra do `end_reason`, a partir dos eventos reais do Speech Engine:
  * - o servidor encerrou pela duração máxima (despedida e `session.close()`) -> `completed`, mesmo
  *   que o fechamento volte como queda de WebSocket.
+ * - o app avisou por `POST /api/voice/end` que a pessoa desligou -> `user_hangup`, mesmo que o Speech
+ *   Engine mande só disconnect sem `close`.
  * - `close` (encerramento limpo) -> `user_hangup`. O protocolo não diz quem fechou, então toda saída
  *   limpa que não foi iniciada pelo servidor vem do app: a pessoa desligou.
  * - WebSocket caiu sem `close` e houve `onError` -> `error` (`speech_engine_error`).
@@ -55,7 +59,7 @@ export function resolveEndReason(signals: CallEndSignals): {
   errorCode: string | null;
 } {
   if (signals.serverEnded) return { endReason: "completed", errorCode: null };
-  if (signals.cleanClose) return { endReason: "user_hangup", errorCode: null };
+  if (signals.userEnded || signals.cleanClose) return { endReason: "user_hangup", errorCode: null };
   if (signals.sessionError) return { endReason: "error", errorCode: SESSION_ERROR_CODE };
   return { endReason: "dropped", errorCode: null };
 }

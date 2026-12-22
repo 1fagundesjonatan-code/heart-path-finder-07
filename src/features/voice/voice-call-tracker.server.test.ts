@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { createVoiceCallTracker } from "./voice-call-tracker.server";
+import {
+  createVoiceCallTracker,
+  END_NOTICE_WAIT_MS,
+  OPEN_CALL_TYPE_WAIT_MS,
+} from "./voice-call-tracker.server";
 import { MAX_CALL_MS, SILENT_CLOSE_GRACE_MS, WARN_AT_MS } from "./domain/call-limits";
 import { VoiceStoreError, type VoiceCallsRepository } from "./voice-calls.repository.server";
-import type { TurnMetrics } from "./domain/voice-call-records";
+import { resolveEndReason, type TurnMetrics } from "./domain/voice-call-records";
 
 const caller = { key: "5511999999999", firstName: "Ana" };
 
@@ -50,6 +54,7 @@ describe("bind", () => {
     const tracker = createVoiceCallTracker(repository, {
       phoneDataEnabled: true,
       retryDelaysMs: [],
+      endWaitMs: 0,
     });
     tracker.bind({
       conversationId: "conv_1",
@@ -80,6 +85,7 @@ describe("bind", () => {
     const tracker = createVoiceCallTracker(repository, {
       phoneDataEnabled: true,
       retryDelaysMs: [],
+      endWaitMs: 0,
     });
     tracker.bind({
       conversationId: "conv_1",
@@ -98,6 +104,7 @@ describe("bind", () => {
     const tracker = createVoiceCallTracker(repository, {
       phoneDataEnabled: true,
       retryDelaysMs: [],
+      endWaitMs: 0,
     });
     tracker.bind({
       conversationId: "conv_1",
@@ -122,6 +129,7 @@ describe("bind", () => {
     const tracker = createVoiceCallTracker(repository, {
       phoneDataEnabled: true,
       retryDelaysMs: [],
+      endWaitMs: 0,
     });
     tracker.bind({
       conversationId: "conv_1",
@@ -146,6 +154,7 @@ describe("bind", () => {
     const tracker = createVoiceCallTracker(fakeRepository(), {
       phoneDataEnabled: true,
       retryDelaysMs: [],
+      endWaitMs: 0,
     });
     await expect(tracker.waitForCall("nada", 120)).resolves.toBeNull();
   });
@@ -157,6 +166,7 @@ describe("turnHooks", () => {
     const tracker = createVoiceCallTracker(repository, {
       phoneDataEnabled: true,
       retryDelaysMs: [],
+      endWaitMs: 0,
     });
     tracker.bind({
       conversationId: "conv_1",
@@ -186,6 +196,7 @@ describe("turnHooks", () => {
     const tracker = createVoiceCallTracker(repository, {
       phoneDataEnabled: true,
       retryDelaysMs: [],
+      endWaitMs: 0,
     });
     tracker.bind({
       conversationId: "conv_1",
@@ -205,6 +216,7 @@ describe("turnHooks", () => {
       createVoiceCallTracker(fakeRepository(), {
         phoneDataEnabled: true,
         retryDelaysMs: [],
+        endWaitMs: 0,
       }).turnHooks("nada"),
     ).toBeUndefined();
   });
@@ -220,6 +232,7 @@ describe("falhas de gravação", () => {
     const tracker = createVoiceCallTracker(repository, {
       phoneDataEnabled: true,
       retryDelaysMs: [],
+      endWaitMs: 0,
     });
     tracker.bind({
       conversationId: "conv_1",
@@ -245,6 +258,7 @@ describe("falhas de gravação", () => {
     const tracker = createVoiceCallTracker(repository, {
       phoneDataEnabled: true,
       retryDelaysMs: [],
+      endWaitMs: 0,
     });
     tracker.bind({
       conversationId: "conv_1",
@@ -268,6 +282,7 @@ describe("falhas de gravação", () => {
     const tracker = createVoiceCallTracker(repository, {
       phoneDataEnabled: true,
       retryDelaysMs: [],
+      endWaitMs: 0,
     });
     tracker.bind({
       conversationId: "conv_1",
@@ -286,6 +301,7 @@ describe("finish", () => {
     const tracker = createVoiceCallTracker(repository, {
       phoneDataEnabled: true,
       retryDelaysMs: [],
+      endWaitMs: 0,
     });
     tracker.bind({
       conversationId: "conv_1",
@@ -318,6 +334,7 @@ describe("finish", () => {
     const tracker = createVoiceCallTracker(repository, {
       phoneDataEnabled: true,
       retryDelaysMs: [],
+      endWaitMs: 0,
     });
     tracker.bind({
       conversationId: "conv_1",
@@ -340,6 +357,7 @@ describe("phoneDataEnabled desligado", () => {
     const tracker = createVoiceCallTracker(repository, {
       phoneDataEnabled: false,
       retryDelaysMs: [],
+      endWaitMs: 0,
     });
     tracker.bind({
       conversationId: "conv_1",
@@ -368,6 +386,7 @@ describe("shutdown", () => {
     const tracker = createVoiceCallTracker(repository, {
       phoneDataEnabled: true,
       retryDelaysMs: [],
+      endWaitMs: 0,
     });
     tracker.bind({
       conversationId: "conv_1",
@@ -395,6 +414,7 @@ describe("shutdown", () => {
     const tracker = createVoiceCallTracker(repository, {
       phoneDataEnabled: true,
       retryDelaysMs: [],
+      endWaitMs: 0,
     });
     tracker.bind({
       conversationId: "conv_1",
@@ -412,6 +432,7 @@ describe("shutdown", () => {
     const tracker = createVoiceCallTracker(fakeRepository(), {
       phoneDataEnabled: true,
       retryDelaysMs: [],
+      endWaitMs: 0,
     });
     expect(await tracker.shutdown(1_000)).toEqual({ closedCalls: 0, drained: true });
   });
@@ -424,6 +445,7 @@ describe("shutdown", () => {
     const tracker = createVoiceCallTracker(repository, {
       phoneDataEnabled: true,
       retryDelaysMs: [],
+      endWaitMs: 0,
     });
     tracker.bind({
       conversationId: "conv_1",
@@ -579,6 +601,7 @@ describe("consentimento da sessão (D-06)", () => {
     const tracker = createVoiceCallTracker(repository, {
       phoneDataEnabled: true,
       retryDelaysMs: [],
+      endWaitMs: 0,
     });
     tracker.bind({ conversationId: "conv_1", caller, platform: "ios", consentVersion: null });
     const call = await tracker.waitForCall("conv_1", 50);
@@ -602,6 +625,7 @@ describe("consentimento da sessão (D-06)", () => {
     const tracker = createVoiceCallTracker(repository, {
       phoneDataEnabled: true,
       retryDelaysMs: [],
+      endWaitMs: 0,
     });
     tracker.bind({
       conversationId: "conv_1",
@@ -624,6 +648,7 @@ describe("duração máxima (D-12)", () => {
     const tracker = createVoiceCallTracker(fakeRepository(), {
       phoneDataEnabled: false,
       retryDelaysMs: [],
+      endWaitMs: 0,
     });
     tracker.bind({
       conversationId: "conv_1",
@@ -654,6 +679,7 @@ describe("duração máxima (D-12)", () => {
     const tracker = createVoiceCallTracker(repository, {
       phoneDataEnabled: false,
       retryDelaysMs: [],
+      endWaitMs: 0,
     });
     tracker.bind({
       conversationId: "conv_1",
@@ -677,6 +703,7 @@ describe("duração máxima (D-12)", () => {
     const tracker = createVoiceCallTracker(fakeRepository(), {
       phoneDataEnabled: false,
       retryDelaysMs: [],
+      endWaitMs: 0,
       onSilentLimit,
     });
     tracker.bind({
@@ -698,6 +725,7 @@ describe("duração máxima (D-12)", () => {
     const tracker = createVoiceCallTracker(fakeRepository(), {
       phoneDataEnabled: false,
       retryDelaysMs: [],
+      endWaitMs: 0,
       onSilentLimit,
     });
     tracker.bind({
@@ -713,11 +741,212 @@ describe("duração máxima (D-12)", () => {
   });
 
   test("openConversationIds lista as ligações abertas", () => {
-    const tracker = createVoiceCallTracker(fakeRepository(), { phoneDataEnabled: false });
+    const tracker = createVoiceCallTracker(fakeRepository(), {
+      phoneDataEnabled: false,
+      endWaitMs: 0,
+    });
     tracker.bind({ conversationId: "a", caller, platform: null, consentVersion: "2026-12-21" });
     tracker.bind({ conversationId: "b", caller, platform: null, consentVersion: "2026-12-21" });
     expect(tracker.openConversationIds().sort()).toEqual(["a", "b"]);
     tracker.finish("a", { cleanClose: true });
     expect(tracker.openConversationIds()).toEqual(["b"]);
+  });
+});
+
+describe("fim avisado pelo app (POST /api/voice/end)", () => {
+  function boundTracker(repository = fakeRepository()) {
+    const tracker = createVoiceCallTracker(repository, {
+      phoneDataEnabled: false,
+      retryDelaysMs: [],
+      endWaitMs: 0,
+    });
+    tracker.bind({
+      conversationId: "conv_1",
+      caller,
+      platform: null,
+      consentVersion: "2026-12-21",
+    });
+    return { tracker, repository };
+  }
+
+  async function closedEndReason(repository: ReturnType<typeof fakeRepository>) {
+    await flush();
+    const [args] = vi.mocked(repository.closeCall).mock.calls[0] ?? [];
+    if (!args) throw new Error("closeCall não foi chamado");
+    return resolveEndReason(args.signals).endReason;
+  }
+
+  test("com o /end antes do disconnect, o fim é user_hangup (e não dropped)", async () => {
+    const { tracker, repository } = boundTracker();
+    expect(tracker.requestEnd("conv_1", "user")).toBe(true);
+    tracker.finish("conv_1", { cleanClose: false });
+    expect(await closedEndReason(repository)).toBe("user_hangup");
+  });
+
+  test("sem o /end, o disconnect continua dropped", async () => {
+    const { tracker, repository } = boundTracker();
+    tracker.finish("conv_1", { cleanClose: false });
+    expect(await closedEndReason(repository)).toBe("dropped");
+  });
+
+  test("reason time_limit fecha como completed", async () => {
+    const { tracker, repository } = boundTracker();
+    tracker.requestEnd("conv_1", "time_limit");
+    tracker.finish("conv_1", { cleanClose: false });
+    expect(await closedEndReason(repository)).toBe("completed");
+  });
+
+  test("o /end vence um erro de sessão anterior", async () => {
+    const { tracker, repository } = boundTracker();
+    tracker.noteSessionError("conv_1");
+    tracker.requestEnd("conv_1", "user");
+    tracker.finish("conv_1", { cleanClose: false });
+    expect(await closedEndReason(repository)).toBe("user_hangup");
+  });
+
+  test("ligação desconhecida: sem efeito", () => {
+    const { tracker } = boundTracker();
+    expect(tracker.requestEnd("outra", "user")).toBe(false);
+    expect(tracker.openCount()).toBe(1);
+  });
+
+  test("ligação já fechada: não aceita e não regrava", async () => {
+    const { tracker, repository } = boundTracker();
+    tracker.finish("conv_1", { cleanClose: true });
+    expect(tracker.requestEnd("conv_1", "time_limit")).toBe(false);
+    await flush();
+    expect(vi.mocked(repository.closeCall)).toHaveBeenCalledTimes(1);
+    expect(await closedEndReason(repository)).toBe("user_hangup");
+  });
+
+  test("o primeiro motivo vale: um segundo aviso não troca o primeiro", async () => {
+    const { tracker, repository } = boundTracker();
+    tracker.requestEnd("conv_1", "time_limit");
+    tracker.requestEnd("conv_1", "user");
+    tracker.finish("conv_1", { cleanClose: false });
+    expect(await closedEndReason(repository)).toBe("completed");
+  });
+});
+
+describe("corrida entre o disconnect e o /end", () => {
+  function windowTracker() {
+    const repository = fakeRepository();
+    const tracker = createVoiceCallTracker(repository, {
+      phoneDataEnabled: false,
+      retryDelaysMs: [],
+    });
+    tracker.bind({
+      conversationId: "conv_1",
+      caller,
+      platform: null,
+      consentVersion: "2026-12-21",
+    });
+    return { tracker, repository };
+  }
+
+  function closedReasons(repository: ReturnType<typeof fakeRepository>) {
+    return vi
+      .mocked(repository.closeCall)
+      .mock.calls.map(([args]) => resolveEndReason(args.signals).endReason);
+  }
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  test("close antes do /end: o /end da janela vale e a ligação sai user_hangup", async () => {
+    const { tracker, repository } = windowTracker();
+    await vi.advanceTimersByTimeAsync(0);
+    tracker.finish("conv_1", { cleanClose: false });
+    expect(vi.mocked(repository.closeCall)).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(tracker.requestEnd("conv_1", "user")).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(closedReasons(repository)).toEqual(["user_hangup"]);
+    await vi.advanceTimersByTimeAsync(END_NOTICE_WAIT_MS);
+    expect(vi.mocked(repository.closeCall)).toHaveBeenCalledTimes(1);
+  });
+
+  test("sem /end na janela: dropped", async () => {
+    const { tracker, repository } = windowTracker();
+    await vi.advanceTimersByTimeAsync(0);
+    tracker.finish("conv_1", { cleanClose: false });
+    await vi.advanceTimersByTimeAsync(END_NOTICE_WAIT_MS - 1);
+    expect(vi.mocked(repository.closeCall)).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(closedReasons(repository)).toEqual(["dropped"]);
+  });
+
+  test("sem /end na janela, o close limpo vira user_hangup e o erro de sessão vira error", async () => {
+    const { tracker, repository } = windowTracker();
+    await vi.advanceTimersByTimeAsync(0);
+    tracker.finish("conv_1", { cleanClose: true });
+    await vi.advanceTimersByTimeAsync(END_NOTICE_WAIT_MS);
+    expect(closedReasons(repository)).toEqual(["user_hangup"]);
+  });
+
+  test("/end depois da janela é ignorado", async () => {
+    const { tracker, repository } = windowTracker();
+    await vi.advanceTimersByTimeAsync(0);
+    tracker.finish("conv_1", { cleanClose: false });
+    await vi.advanceTimersByTimeAsync(END_NOTICE_WAIT_MS);
+    expect(tracker.requestEnd("conv_1", "user")).toBe(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(closedReasons(repository)).toEqual(["dropped"]);
+    expect(vi.mocked(repository.closeCall)).toHaveBeenCalledTimes(1);
+  });
+
+  test("a ligação continua aberta durante a janela e um segundo evento não a reinicia", async () => {
+    const { tracker, repository } = windowTracker();
+    await vi.advanceTimersByTimeAsync(0);
+    tracker.finish("conv_1", { cleanClose: false });
+    expect(tracker.openCount()).toBe(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    tracker.finish("conv_1", { cleanClose: true });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(closedReasons(repository)).toEqual(["dropped"]);
+  });
+
+  test("shutdown durante a janela resolve na hora e grava", async () => {
+    const { tracker, repository } = windowTracker();
+    await vi.advanceTimersByTimeAsync(0);
+    tracker.finish("conv_1", { cleanClose: false });
+    const result = await tracker.shutdown(1_000);
+    expect(result).toEqual({ closedCalls: 1, drained: true });
+    expect(closedReasons(repository)).toEqual(["dropped"]);
+    await vi.advanceTimersByTimeAsync(END_NOTICE_WAIT_MS);
+    expect(vi.mocked(repository.closeCall)).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("abertura da ligação sem esperar o tipo para sempre", () => {
+  test("tipo que não responde: abre a ligação com tipo null depois de 1,5 s", async () => {
+    vi.useFakeTimers();
+    try {
+      const repository = fakeRepository({
+        callerEnneagramType: vi.fn(() => new Promise<number | null>(() => undefined)),
+      });
+      const tracker = createVoiceCallTracker(repository, {
+        phoneDataEnabled: true,
+        retryDelaysMs: [],
+        endWaitMs: 0,
+      });
+      tracker.bind({
+        conversationId: "conv_1",
+        caller,
+        platform: null,
+        consentVersion: "2026-12-21",
+      });
+      await vi.advanceTimersByTimeAsync(OPEN_CALL_TYPE_WAIT_MS - 1);
+      expect(vi.mocked(repository.openCall)).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(vi.mocked(repository.openCall)).toHaveBeenCalledWith(
+        expect.objectContaining({ conversationId: "conv_1", enneagramType: null }),
+      );
+      tracker.finish("conv_1", { cleanClose: true });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(vi.mocked(repository.closeCall)).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

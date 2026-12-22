@@ -1,6 +1,9 @@
 import { describe, expect, test } from "vitest";
 import {
   callTimeStatus,
+  CRISIS_FAREWELL_CLOSE_DELAY_MS,
+  crisisFarewellFor,
+  FAREWELL_CLOSE_DELAY_MS,
   farewellFor,
   MAX_CALL_MS,
   timeNoticeBlock,
@@ -26,6 +29,18 @@ describe("duração máxima da ligação", () => {
 
   test("a despedida chama a pessoa pelo nome", () => {
     expect(farewellFor({ key: "5511999990000", firstName: "Ana" })).toMatch(/^Ana, /);
+  });
+
+  test("fecha só 20 s depois da despedida, e mais tarde na despedida de crise", () => {
+    expect(FAREWELL_CLOSE_DELAY_MS).toBe(20_000);
+    expect(CRISIS_FAREWELL_CLOSE_DELAY_MS).toBe(50_000);
+  });
+
+  test("a despedida de crise orienta a buscar ajuda (CVV 188) antes de fechar", () => {
+    const text = crisisFarewellFor({ key: "5511999990000", firstName: "Ana" });
+    expect(text).toContain("188");
+    expect(text).toContain("cvv.org.br");
+    expect(text).toContain("Ana");
   });
 
   test("o aviso ao modelo existe só quando há o que avisar", () => {

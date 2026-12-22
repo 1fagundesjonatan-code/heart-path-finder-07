@@ -13,7 +13,13 @@ import { ElevenLabsClient } from "@elevenlabs/elevenlabs-js";
 import { z } from "zod";
 import { createServiceRoleClient } from "@/integrations/supabase/admin-client.server";
 import { detectCrisisSignals } from "@/features/agent/domain/crisis";
-import { FAREWELL_CLOSE_DELAY_MS, farewellFor } from "./domain/call-limits";
+import {
+  CRISIS_FAREWELL_CLOSE_DELAY_MS,
+  crisisFarewellFor,
+  FAREWELL_CLOSE_DELAY_MS,
+  farewellFor,
+} from "./domain/call-limits";
+import { endRequestSchema } from "./domain/end-request";
 import { errorCodeOf, type VoicePlatform } from "./domain/voice-call-records";
 import {
   buildModelTurns,
@@ -32,7 +38,12 @@ import {
 import { createRateLimiter } from "./domain/rate-limit";
 import { retryWithBackoff } from "./domain/retry";
 import { RECOVERY_PHRASE } from "./domain/turn-guard";
-import { createAttemptRecorder, phoneHashOf } from "./domain/voice-attempts";
+import {
+  createAttemptRecorder,
+  createAttemptSampler,
+  phoneHashOf,
+  type VoiceAttemptInput,
+} from "./domain/voice-attempts";
 import { readOrFallback } from "./domain/with-timeout";
 import {
   ENGINE_BOOT_RETRY_DELAYS_MS,
@@ -71,6 +82,9 @@ const SESSIONS_PER_IP_PER_HOUR = 10;
 const SESSIONS_PER_PHONE_PER_HOUR = 6;
 const SESSIONS_GLOBAL_PER_HOUR = 300;
 const HISTORY_PER_IP_PER_HOUR = 60;
+/** Cada ligação faz um `/bind` e (no máximo) um `/end`; os limites ficam acima do teto de sessões por IP (10/h) para não barrar uso legítimo. */
+const BIND_PER_IP_PER_HOUR = 30;
+const END_PER_IP_PER_HOUR = 30;
 const RATE_LIMITED_MESSAGE = "Muitas tentativas por enquanto. Tente de novo em alguns minutos.";
 
 const rateLimiter = createRateLimiter({
@@ -78,7 +92,10 @@ const rateLimiter = createRateLimiter({
   sessionPhone: { limit: SESSIONS_PER_PHONE_PER_HOUR, windowMs: HOUR_MS },
   sessionGlobal: { limit: SESSIONS_GLOBAL_PER_HOUR, windowMs: HOUR_MS },
   historyIp: { limit: HISTORY_PER_IP_PER_HOUR, windowMs: HOUR_MS },
+  bindIp: { limit: BIND_PER_IP_PER_HOUR, windowMs: HOUR_MS },
+  endIp: { limit: END_PER_IP_PER_HOUR, windowMs: HOUR_MS },
 });
+const attemptSampler = createAttemptSampler();
 const ALLOWED_ORIGINS = parseAllowedOrigins(process.env.VOICE_ALLOWED_ORIGINS);
 const IS_PRODUCTION = process.env.NODE_ENV === "production";
 /** Cabeçalho de IP que a infraestrutura confiável escreve (no Render, `cf-connecting-ip`). Vazio: só o IP do socket. */
@@ -131,6 +148,15 @@ function activeCallCount(): number {
   });
 }
 
+/**
+ * Passou o teto mais a folga e a pessoa não falou mais. Ligação que já está em despedida fecha pelo timer
+ * da despedida (que dá tempo de o áudio tocar): este timer não pode cortá-la no meio.
+ */
+function closeOnSilentLimit(conversationId: string): void {
+  if (closingConversations.has(conversationId)) return;
+  closeByServer(conversationId);
+}
+
 /** O servidor encerra a ligação (duração máxima): o fim é `completed`, e o fechamento do WebSocket fecha o registro. */
 function closeByServer(conversationId: string): void {
   if (!sessions.has(conversationId)) return;
@@ -144,7 +170,7 @@ const admin = createServiceRoleClient();
 const repository = createVoiceCallsRepository(admin);
 const tracker = createVoiceCallTracker(repository, {
   phoneDataEnabled: PHONE_DATA_ENABLED,
-  onSilentLimit: closeByServer,
+  onSilentLimit: closeOnSilentLimit,
 });
 const attempts = createAttemptRecorder({
   write: (attempt) =>
@@ -270,6 +296,11 @@ function clientKey(req: IncomingMessage): string {
   return resolveClientIp(req.headers, req.socket.remoteAddress, TRUSTED_IP_HEADER);
 }
 
+/** Tentativa de tráfego anônimo: amostrada por IP e com teto global (ver `createAttemptSampler`), nunca uma linha por requisição. */
+function recordAttempt(req: IncomingMessage, input: VoiceAttemptInput): void {
+  if (attemptSampler.shouldRecord(input.outcome, clientKey(req))) attempts.record(input);
+}
+
 function sendRateLimited(req: IncomingMessage, res: ServerResponse, retryAfterMs: number): void {
   const retryAfterSeconds = Math.ceil(retryAfterMs / 1000);
   send(
@@ -339,7 +370,7 @@ async function handleHttp(req: IncomingMessage, res: ServerResponse): Promise<vo
     if (req.method === "POST" && pathname === "/api/voice/session") {
       const parsed = await readSessionBody(req);
       if (!parsed.success) {
-        attempts.record({ outcome: "invalid_request" });
+        recordAttempt(req, { outcome: "invalid_request" });
         return send(req, res, 400, { error: "Requisição inválida" });
       }
       const input = parsed.data;
@@ -348,7 +379,7 @@ async function handleHttp(req: IncomingMessage, res: ServerResponse): Promise<vo
         phoneHash: phoneHashOf(input.phone, PHONE_HASH_KEY),
       };
       if (CALLS_PAUSED) {
-        attempts.record({ ...attempt, outcome: "paused" });
+        recordAttempt(req, { ...attempt, outcome: "paused" });
         return send(
           req,
           res,
@@ -358,7 +389,7 @@ async function handleHttp(req: IncomingMessage, res: ServerResponse): Promise<vo
         );
       }
       if (drain.isDraining()) {
-        attempts.record({ ...attempt, outcome: "draining" });
+        recordAttempt(req, { ...attempt, outcome: "draining" });
         return send(
           req,
           res,
@@ -369,6 +400,8 @@ async function handleHttp(req: IncomingMessage, res: ServerResponse): Promise<vo
       }
       if (!isReady || !engineId) {
         console.warn("voz: sessão recusada, o Speech Engine ainda não está pronto");
+        // sem desfecho próprio no banco: `draining` + error_code "starting" (mesmo 503 de deploy)
+        recordAttempt(req, { ...attempt, outcome: "draining", errorCode: "starting" });
         return send(
           req,
           res,
@@ -388,7 +421,7 @@ async function handleHttp(req: IncomingMessage, res: ServerResponse): Promise<vo
       );
       if (!limit.allowed) {
         console.warn("voz: limite de sessões atingido");
-        attempts.record({ ...attempt, outcome: "rate_limited" });
+        recordAttempt(req, { ...attempt, outcome: "rate_limited" });
         return sendRateLimited(req, res, limit.retryAfterMs);
       }
       let token: string;
@@ -421,12 +454,17 @@ async function handleHttp(req: IncomingMessage, res: ServerResponse): Promise<vo
       return send(req, res, 200, { token, sessionKey });
     }
     if (req.method === "POST" && pathname === "/api/voice/bind") {
+      const bindLimit = rateLimiter.check([{ scope: "bindIp", key: clientKey(req) }], Date.now());
+      if (!bindLimit.allowed) {
+        console.warn("voz: limite de bind atingido");
+        return sendRateLimited(req, res, bindLimit.retryAfterMs);
+      }
       const input = bindRequestSchema.parse(await readJson(req));
       const pending = pendingSessions.get(input.sessionKey);
       if (!pending) {
         // servidor reiniciou ou a sessão expirou: a ligação vai falar sem pessoa vinculada
         console.warn("voz: bind sem sessão pendente", { conversationId: input.conversationId });
-        attempts.record({ outcome: "bind_not_found", conversationId: input.conversationId });
+        recordAttempt(req, { outcome: "bind_not_found", conversationId: input.conversationId });
         return send(req, res, 404, { error: "Sessão não encontrada" });
       }
       pendingSessions.delete(input.sessionKey);
@@ -437,6 +475,18 @@ async function handleHttp(req: IncomingMessage, res: ServerResponse): Promise<vo
         consentVersion: pending.consentVersion,
       });
       return send(req, res, 200, { ok: true });
+    }
+    if (req.method === "POST" && pathname === "/api/voice/end") {
+      const endLimit = rateLimiter.check([{ scope: "endIp", key: clientKey(req) }], Date.now());
+      if (!endLimit.allowed) {
+        console.warn("voz: limite de end atingido");
+        return sendRateLimited(req, res, endLimit.retryAfterMs);
+      }
+      const input = endRequestSchema.parse(await readJson(req));
+      // desconhecida ou já fechada: sem efeito e sem erro (o app ignora 404 e isto não é falha)
+      const marked = tracker.requestEnd(input.conversationId, input.reason);
+      if (!marked) console.info("voz: aviso de fim para ligação desconhecida ou já fechada");
+      return send(req, res, 204, {});
     }
     if (req.method === "POST" && pathname === "/api/voice/history") {
       if (!PHONE_DATA_ENABLED) return send(req, res, 200, { turns: [] });
@@ -456,11 +506,11 @@ async function handleHttp(req: IncomingMessage, res: ServerResponse): Promise<vo
     send(req, res, 404, { error: "Não encontrado" });
   } catch (error) {
     if (error instanceof BodyTooLargeError) {
-      if (pathname === "/api/voice/session") attempts.record({ outcome: "invalid_request" });
+      if (pathname === "/api/voice/session") recordAttempt(req, { outcome: "invalid_request" });
       return send(req, res, 413, { error: "Requisição grande demais" });
     }
     if (error instanceof z.ZodError || error instanceof SyntaxError) {
-      if (pathname === "/api/voice/session") attempts.record({ outcome: "invalid_request" });
+      if (pathname === "/api/voice/session") recordAttempt(req, { outcome: "invalid_request" });
       return send(req, res, 400, { error: "Requisição inválida" });
     }
     console.error("voz: erro na API", { name: error instanceof Error ? error.name : "unknown" });
@@ -470,87 +520,121 @@ async function handleHttp(req: IncomingMessage, res: ServerResponse): Promise<vo
 
 const httpServer = createServer((req, res) => void handleHttp(req, res));
 
-/** Fala a despedida e fecha a sessão depois do áudio (uma vez por ligação). */
+/**
+ * Fala a despedida e fecha a sessão depois do áudio (uma vez por ligação). A ligação entra em
+ * `closingConversations` e o timer de fechamento é armado ANTES do `await`: dois turnos seguidos não
+ * falam a despedida duas vezes, e uma falha no envio não deixa a ligação sem fechar (o timer do teto
+ * pula ligações em fechamento).
+ */
 async function endWithFarewell(
   conversationId: string,
-  caller: VoiceCaller,
+  text: string,
+  closeDelayMs: number,
   session: { sendResponse(text: string): Promise<void> },
 ): Promise<void> {
-  tracker.markServerEnded(conversationId);
-  await session.sendResponse(farewellFor(caller));
   if (closingConversations.has(conversationId)) return;
   closingConversations.add(conversationId);
-  setTimeout(() => closeByServer(conversationId), FAREWELL_CLOSE_DELAY_MS).unref();
+  tracker.markServerEnded(conversationId);
+  setTimeout(() => closeByServer(conversationId), closeDelayMs).unref();
+  try {
+    await session.sendResponse(text);
+  } catch (error) {
+    console.error("voz: falha ao falar a despedida", {
+      conversationId,
+      name: error instanceof Error ? error.name : "unknown",
+    });
+  }
 }
 
 /** Anexa o Speech Engine ao servidor HTTP (WebSocket). Só roda com o engine pronto. */
 async function attachEngine(id: string): Promise<void> {
   const engine = await elevenlabs.speechEngine.get(id);
+  type TranscriptHandler = NonNullable<Parameters<typeof engine.attach>[2]["onTranscript"]>;
+  const handleTranscript = async (
+    ...[transcript, signal, session]: Parameters<TranscriptHandler>
+  ) => {
+    const conversationId = session.conversationId ?? "";
+    sessions.set(conversationId, session);
+    tracker.noteTranscript(conversationId, transcript);
+    const call = await tracker.waitForCall(conversationId, BIND_WAIT_MS);
+    if (!call) {
+      console.error("voz: ligação sem pessoa vinculada", { conversationId });
+      await session.sendResponse(
+        "Desculpa, não consegui te identificar. Pode encerrar e ligar de novo?",
+      );
+      return;
+    }
+    const [past, enneagramType] = await Promise.all([
+      readOrFallback(call.past, SPEECH_PATH_READ_TIMEOUT_MS, [], (reason) =>
+        console.error("voz: leitura da memória demorou ou falhou", { conversationId, reason }),
+      ),
+      readOrFallback(call.enneagramType, SPEECH_PATH_READ_TIMEOUT_MS, null, (reason) =>
+        console.error("voz: leitura do tipo demorou ou falhou", { conversationId, reason }),
+      ),
+    ]);
+    // O Mentor fala primeiro: a pessoa já cai na ligação sendo recebida pelo nome.
+    if (isCallStart(transcript)) {
+      await session.sendResponse(greetingFor(call.caller, past.length > 0, enneagramType));
+      return;
+    }
+    const turns = buildModelTurns(past, transcript);
+    if (turns.length === 0) return;
+    const time = tracker.checkTime(conversationId);
+    // Passou de 30 min: despedida fixa e fecha. Em crise, a despedida traz a orientação de apoio (CVV 188).
+    if (time.status === "over") {
+      const inCrisis = detectCrisisSignals(turns.at(-1)?.content ?? "");
+      await endWithFarewell(
+        conversationId,
+        inCrisis ? crisisFarewellFor(call.caller) : farewellFor(call.caller),
+        inCrisis ? CRISIS_FAREWELL_CLOSE_DELAY_MS : FAREWELL_CLOSE_DELAY_MS,
+        session,
+      );
+      return;
+    }
+    const hooks = tracker.turnHooks(conversationId);
+    if (!hooks) return;
+    try {
+      await session.sendResponse(
+        respond({
+          caller: call.caller,
+          enneagramType,
+          isReturning: past.length > 0,
+          timeNotice: time.notice,
+          turns,
+          signal,
+          hooks,
+        }),
+      );
+    } catch (error) {
+      if (signal.aborted) return; // a pessoa interrompeu: o turno novo assume
+      console.error("voz: falha ao responder", {
+        name: error instanceof Error ? error.name : "unknown",
+      });
+      // último recurso (a guarda do turno não lança, então isto é um bug): nunca deixar a pessoa no vácuo
+      try {
+        await session.sendResponse(RECOVERY_PHRASE);
+      } catch (recoveryError) {
+        console.error("voz: falha ao falar a recuperação", {
+          name: recoveryError instanceof Error ? recoveryError.name : "unknown",
+        });
+      }
+    }
+  };
   engine.attach(httpServer, WS_PATH, {
     onInit(conversationId, session) {
       connectedConversations.add(conversationId);
       sessions.set(conversationId, session);
     },
+    // Nunca rejeita: a guarda do turno já recuperou a fala, e uma rejeição o SDK repassaria a `onError`,
+    // que marcaria a ligação como `error` sem ter sido erro de sessão.
     async onTranscript(transcript, signal, session) {
-      const conversationId = session.conversationId ?? "";
-      sessions.set(conversationId, session);
-      tracker.noteTranscript(conversationId, transcript);
-      const call = await tracker.waitForCall(conversationId, BIND_WAIT_MS);
-      if (!call) {
-        console.error("voz: ligação sem pessoa vinculada", { conversationId });
-        await session.sendResponse(
-          "Desculpa, não consegui te identificar. Pode encerrar e ligar de novo?",
-        );
-        return;
-      }
-      const [past, enneagramType] = await Promise.all([
-        readOrFallback(call.past, SPEECH_PATH_READ_TIMEOUT_MS, [], (reason) =>
-          console.error("voz: leitura da memória demorou ou falhou", { conversationId, reason }),
-        ),
-        readOrFallback(call.enneagramType, SPEECH_PATH_READ_TIMEOUT_MS, null, (reason) =>
-          console.error("voz: leitura do tipo demorou ou falhou", { conversationId, reason }),
-        ),
-      ]);
-      // O Mentor fala primeiro: a pessoa já cai na ligação sendo recebida pelo nome.
-      if (isCallStart(transcript)) {
-        await session.sendResponse(greetingFor(call.caller, past.length > 0, enneagramType));
-        return;
-      }
-      const turns = buildModelTurns(past, transcript);
-      if (turns.length === 0) return;
-      const time = tracker.checkTime(conversationId);
-      // Passou de 30 min: despedida fixa e fecha. Se a pessoa está em crise, o Guia segue o fluxo normal.
-      if (time.status === "over" && !detectCrisisSignals(turns.at(-1)?.content ?? "")) {
-        await endWithFarewell(conversationId, call.caller, session);
-        return;
-      }
-      const hooks = tracker.turnHooks(conversationId);
-      if (!hooks) return;
       try {
-        await session.sendResponse(
-          respond({
-            caller: call.caller,
-            enneagramType,
-            isReturning: past.length > 0,
-            timeNotice: time.notice,
-            turns,
-            signal,
-            hooks,
-          }),
-        );
+        await handleTranscript(transcript, signal, session);
       } catch (error) {
-        if (signal.aborted) return; // a pessoa interrompeu: o turno novo assume
-        console.error("voz: falha ao responder", {
+        if (signal.aborted) return;
+        console.error("voz: falha ao tratar a fala", {
           name: error instanceof Error ? error.name : "unknown",
         });
-        // último recurso (a guarda do turno não lança, então isto é um bug): nunca deixar a pessoa no vácuo
-        try {
-          await session.sendResponse(RECOVERY_PHRASE);
-        } catch (recoveryError) {
-          console.error("voz: falha ao falar a recuperação", {
-            name: recoveryError instanceof Error ? recoveryError.name : "unknown",
-          });
-        }
       }
     },
     onClose(session) {
