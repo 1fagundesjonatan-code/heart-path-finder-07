@@ -1,19 +1,11 @@
 import { z } from "zod";
-import { isValidBrPhone } from "./phone";
+import { isValidBrPhone } from "@/lib/phone";
+import { utmSchema, type Utm } from "@/lib/utm";
 
 export const WAITLIST_CONSENT_VERSION = "2026-12-01"; // shortcut: política de privacidade ainda não publicada; trocar pela versão real quando existir.
 export const MIN_FILL_MS = 2000;
 
-const utmSchema = z
-  .object({
-    utm_source: z.string().trim().max(200).optional(),
-    utm_medium: z.string().trim().max(200).optional(),
-    utm_campaign: z.string().trim().max(200).optional(),
-    utm_content: z.string().trim().max(200).optional(),
-    utm_term: z.string().trim().max(200).optional(),
-  })
-  .strict();
-export type WaitlistUtm = z.infer<typeof utmSchema>;
+export type WaitlistUtm = Utm;
 
 export const waitlistFormSchema = z.object({
   fullName: z

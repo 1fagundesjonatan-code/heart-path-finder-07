@@ -5,8 +5,10 @@ import { StartActions } from "./start-actions";
 
 type Props = {
   saved: SavedProgress | null;
+  hasResult?: boolean;
   onStart: () => void;
   onResume: () => void;
+  onShowResult?: () => void;
   onDiscard: () => void;
 };
 

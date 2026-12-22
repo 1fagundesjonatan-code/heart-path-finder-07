@@ -34,6 +34,8 @@ Ver `.env.example` (nomes sem valores).
 |----------|--------|
 | `VITE_SUPABASE_URL` | Pública (bundle) |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Pública (bundle), protegida por RLS |
+| `VITE_ASSESSMENT_CARD_ENABLED` | Pública (bundle), `true` liga o cartão que grava o resultado do teste (fase 0a); ausente = desligado. Trocar exige novo deploy. Só ligar com textos de consentimento validados e `/privacidade` publicada (`docs/agent/assessment-persistence-plan.md`) |
+| `ASSESSMENT_IP_HASH_KEY` | Segredo, somente servidor, mínimo 32 caracteres (`openssl rand -hex 32`): chave do HMAC-SHA256 do IP enviado como `p_ip_hash` ao gravar o resultado do teste. Obrigatória com `VITE_ASSESSMENT_CARD_ENABLED=true` (o build recusa sem ela) |
 | `SUPABASE_SERVICE_ROLE_KEY` | Segredo, somente servidor |
 | `INNGEST_DEV` | Servidor, `1` em dev local (dispensa as chaves) |
 | `INNGEST_EVENT_KEY` | Servidor, obrigatória em produção (enviar eventos) |

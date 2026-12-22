@@ -1,4 +1,4 @@
-import { normalizeBrPhone } from "./phone";
+import { normalizeBrPhone } from "@/lib/phone";
 import { WAITLIST_CONSENT_VERSION, type WaitlistInput } from "./schemas";
 
 export function buildCaptureLeadArgs(input: WaitlistInput) {

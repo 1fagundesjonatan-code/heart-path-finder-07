@@ -14,18 +14,30 @@ import { SampleStatement } from "./sample-statement";
 type Props = {
   total: number;
   saved: SavedProgress | null;
+  /** Resultado completo guardado no aparelho (só com o cartão ligado). */
+  storedResult?: { saved: boolean } | null;
   onStart: () => void;
   onResume: () => void;
+  onShowResult?: () => void;
   onDiscard: () => void;
 };
 
-export function Landing({ total, saved, onStart, onResume, onDiscard }: Props) {
-  const actions = { saved, onStart, onResume, onDiscard };
+export function Landing({
+  total,
+  saved,
+  storedResult = null,
+  onStart,
+  onResume,
+  onShowResult,
+  onDiscard,
+}: Props) {
+  const hasResult = storedResult !== null;
+  const actions = { saved, hasResult, onStart, onResume, onShowResult, onDiscard };
   return (
     <>
       <LandingHeader />
       <main id="conteudo" tabIndex={-1} className="outline-none">
-        <Hero total={total} {...actions} />
+        <Hero total={total} resultSaved={storedResult?.saved ?? false} {...actions} />
         <HonestyNotice />
         <Discoveries />
         <ResultPreview />
@@ -35,7 +47,13 @@ export function Landing({ total, saved, onStart, onResume, onDiscard }: Props) {
         <FinalCta {...actions} />
       </main>
       <LandingFooter />
-      <MobileCta saved={saved} onStart={onStart} onResume={onResume} />
+      <MobileCta
+        saved={saved}
+        hasResult={hasResult}
+        onStart={onStart}
+        onResume={onResume}
+        onShowResult={onShowResult}
+      />
     </>
   );
 }

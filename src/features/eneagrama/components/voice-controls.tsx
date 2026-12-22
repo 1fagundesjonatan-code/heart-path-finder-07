@@ -39,7 +39,7 @@ export function VoiceControls({ enabled, status, onToggle, onReplay }: Props) {
         onClick={onReplay}
         className={[
           BUTTON,
-          "px-3 text-[11px] uppercase tracking-[0.18em] disabled:opacity-40",
+          "px-3 text-xs uppercase tracking-[0.18em] disabled:opacity-40",
           blocked ? "text-foreground" : "",
         ].join(" ")}
       >

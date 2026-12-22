@@ -13,20 +13,9 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { joinWaitlistFn } from "../functions/waitlist-fns";
-import { formatBrPhoneInput } from "../phone";
-import { waitlistFormSchema, type WaitlistFormValues, type WaitlistUtm } from "../schemas";
-
-const UTM_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"] as const;
-
-function readUtm(): WaitlistUtm {
-  const params = new URLSearchParams(window.location.search);
-  const utm: WaitlistUtm = {};
-  for (const key of UTM_KEYS) {
-    const value = params.get(key)?.trim().slice(0, 200);
-    if (value) utm[key] = value;
-  }
-  return utm;
-}
+import { formatBrPhoneInput } from "@/lib/phone";
+import { readUtm } from "@/lib/utm";
+import { waitlistFormSchema, type WaitlistFormValues } from "../schemas";
 
 export type WaitlistFormCopy = {
   fields: {
