@@ -16,6 +16,8 @@ export const STAGE_LABELS: Record<(typeof CRM_STAGES)[number], string> = {
   reactivated: "Reativado",
 };
 
+export const PENDING_VERIFICATION_LABEL = "Pendente de verificação";
+
 export const CONSENT_LABELS: Record<(typeof CONSENT_TYPES)[number], string> = {
   terms: "Termos de uso",
   privacy: "Política de privacidade",

@@ -43,7 +43,11 @@ export function leadCampaignLabel(lead: Pick<LeadRow, "first_touch" | "first_cam
   return lead.first_touch.campaign ?? lead.first_campaign;
 }
 
-export function consentLabel(value: boolean | null): string {
+export const PENDING_VERIFICATION_LABEL = "Pendente de verificação";
+
+/** `pending`: o registro existe mas ainda não foi verificado; não vale para decidir envio. */
+export function consentLabel(value: boolean | null, pending = false): string {
+  if (pending) return PENDING_VERIFICATION_LABEL;
   if (value === null) return "Sem resposta";
   return value ? "Sim" : "Não";
 }

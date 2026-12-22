@@ -4,6 +4,9 @@
 
 begin;
 
+-- fixture: as avaliacoes inseridas por este teste sao de dono conhecido (em producao verified_at nao tem default e nasce pendente)
+alter table public.assessments alter column verified_at set default now();
+
 -- 1. phone_match_key: normalização
 do $$
 begin
@@ -30,6 +33,7 @@ begin
   -- A: Maria, consentimento ai_memory; fone salvo formatado
   insert into public.crm_contacts (full_name, email, phone) values ('Maria Souza', 'va-a@test.invalid', '(48) 99123-4567') returning id into v_a;
   insert into public.consents (contact_id, consent_type, document_version, granted) values (v_a, 'ai_memory', 'v1', true);
+  update public.consents set verified_at = now(), verification_method = 'legacy_backfill' where verified_at is null;  -- fixture: consentimento de dono conhecido
 
   -- teste antigo (tipo 5) e mais recente (tipo 3, vizinhos 2=50 e 4=70 => asa 4)
   insert into public.assessments (contact_id, instrument, status, completed_at)
@@ -85,6 +89,7 @@ begin
   insert into public.crm_contacts (full_name, email, phone) values ('Maria S.', 'va-b@test.invalid', '554891234567'::text || '') returning id into v_b;
   update public.crm_contacts set phone = '+55 48 99123 4567' where id = v_b;
   insert into public.consents (contact_id, consent_type, document_version, granted) values (v_b, 'ai_memory', 'v1', true);
+  update public.consents set verified_at = now(), verification_method = 'legacy_backfill' where verified_at is null;  -- fixture: consentimento de dono conhecido
   insert into public.assessments (contact_id, instrument, status, completed_at)
   values (v_b, 'enneagram_likert_v1', 'completed', now()) returning id into v_as;
   insert into public.assessment_results (assessment_id, scores, primary_type, scoring_version)
@@ -106,7 +111,9 @@ begin
   insert into public.crm_contacts (full_name, email, phone) values ('Revogou', 'va-d@test.invalid', '(31) 97777-2222') returning id into v_d;
   insert into public.consents (contact_id, consent_type, document_version, granted) values
     (v_d, 'ai_memory', 'v1', true), (v_d, 'enneagram_profile_share', 'v1', true);
+  update public.consents set verified_at = now(), verification_method = 'legacy_backfill' where verified_at is null;  -- fixture: consentimento de dono conhecido
   insert into public.consents (contact_id, consent_type, document_version, granted) values (v_d, 'ai_memory', 'v2', false);
+  update public.consents set verified_at = now(), verification_method = 'legacy_backfill' where verified_at is null;  -- fixture: consentimento de dono conhecido
   insert into public.assessments (contact_id, instrument, status, completed_at)
   values (v_d, 'enneagram_likert_v1', 'completed', now()) returning id into v_as;
   insert into public.assessment_results (assessment_id, scores, primary_type) values (v_as, '{"1": 70}', '1');
@@ -128,6 +135,7 @@ begin
     update public.crm_contacts set phone = '11 96666-3333', full_name = coalesce(full_name, 'Joana Lima') where id = v_e;
   end if;
   insert into public.consents (contact_id, consent_type, document_version, granted) values (v_e, 'ai_memory', 'v1', true);
+  update public.consents set verified_at = now(), verification_method = 'legacy_backfill' where verified_at is null;  -- fixture: consentimento de dono conhecido
   insert into public.assessments (user_id, instrument, status, completed_at)
   values (v_user, 'enneagram_likert_v1', 'completed', now()) returning id into v_as;
   -- tipo 1: vizinhos 9 e 2 (circular); 9=40 < 2=55 => asa 2
@@ -143,6 +151,7 @@ begin
   -- F: primary_type fora de 1-9 => tipo nulo, sem erro
   insert into public.crm_contacts (full_name, email, phone) values ('Tipo Ruim', 'va-f@test.invalid', '(85) 95555-4444') returning id into v_f;
   insert into public.consents (contact_id, consent_type, document_version, granted) values (v_f, 'ai_memory', 'v1', true);
+  update public.consents set verified_at = now(), verification_method = 'legacy_backfill' where verified_at is null;  -- fixture: consentimento de dono conhecido
   insert into public.assessments (contact_id, instrument, status, completed_at)
   values (v_f, 'enneagram_likert_v1', 'completed', now()) returning id into v_as;
   insert into public.assessment_results (assessment_id, scores, primary_type) values (v_as, '{"x": 1}', 'ABC');

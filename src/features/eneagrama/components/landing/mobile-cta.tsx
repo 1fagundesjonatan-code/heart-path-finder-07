@@ -6,10 +6,16 @@ import { cn } from "@/lib/utils";
 
 const HIDE_IDS = ["cta-final", "rodape"] as const;
 
-type Props = { saved: SavedProgress | null; onStart: () => void; onResume: () => void };
+type Props = {
+  saved: SavedProgress | null;
+  hasResult?: boolean;
+  onStart: () => void;
+  onResume: () => void;
+  onShowResult?: () => void;
+};
 
 /** Botão fixo no rodapé do celular. Não existe no desktop (md:hidden). */
-export function MobileCta({ saved, onStart, onResume }: Props) {
+export function MobileCta({ saved, hasResult = false, onStart, onResume, onShowResult }: Props) {
   const visible = useStickyCta("hero", HIDE_IDS);
 
   return (
@@ -21,8 +27,8 @@ export function MobileCta({ saved, onStart, onResume }: Props) {
       )}
     >
       <StartCta
-        label={startLabel(saved)}
-        onClick={saved ? onResume : onStart}
+        label={startLabel(saved, hasResult)}
+        onClick={hasResult && onShowResult ? onShowResult : saved ? onResume : onStart}
         size="md"
         className="w-full justify-between"
       />

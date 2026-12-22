@@ -390,11 +390,34 @@ export type Database = {
           },
         ];
       };
+      assessment_submit_log: {
+        Row: {
+          created_at: string;
+          id: number;
+          ip_hash: string | null;
+          phone_hash: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: never;
+          ip_hash?: string | null;
+          phone_hash: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: never;
+          ip_hash?: string | null;
+          phone_hash?: string;
+        };
+        Relationships: [];
+      };
       assessments: {
         Row: {
           anonymous_id: string | null;
           answered_count: number;
           answers: Json | null;
+          attempt_ref: string | null;
           completed_at: string | null;
           contact_id: number | null;
           created_at: string;
@@ -402,14 +425,17 @@ export type Database = {
           instrument: string;
           started_at: string;
           status: string;
+          submitted_phone_hash: string | null;
           updated_at: string;
           user_id: string | null;
+          verified_at: string | null;
         };
         ComputedFields: never;
         Insert: {
           anonymous_id?: string | null;
           answered_count?: number;
           answers?: Json | null;
+          attempt_ref?: string | null;
           completed_at?: string | null;
           contact_id?: number | null;
           created_at?: string;
@@ -417,13 +443,16 @@ export type Database = {
           instrument: string;
           started_at?: string;
           status?: string;
+          submitted_phone_hash?: string | null;
           updated_at?: string;
           user_id?: string | null;
+          verified_at?: string | null;
         };
         Update: {
           anonymous_id?: string | null;
           answered_count?: number;
           answers?: Json | null;
+          attempt_ref?: string | null;
           completed_at?: string | null;
           contact_id?: number | null;
           created_at?: string;
@@ -431,8 +460,10 @@ export type Database = {
           instrument?: string;
           started_at?: string;
           status?: string;
+          submitted_phone_hash?: string | null;
           updated_at?: string;
           user_id?: string | null;
+          verified_at?: string | null;
         };
         Relationships: [
           {
@@ -520,8 +551,48 @@ export type Database = {
           },
         ];
       };
+      consent_revocation_tokens: {
+        Row: {
+          consent_types: Database["public"]["Enums"]["consent_type"][];
+          contact_id: number;
+          created_at: string;
+          expires_at: string;
+          id: number;
+          token_hash: string;
+          used_at: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          consent_types: Database["public"]["Enums"]["consent_type"][];
+          contact_id: number;
+          created_at?: string;
+          expires_at: string;
+          id?: never;
+          token_hash: string;
+          used_at?: string | null;
+        };
+        Update: {
+          consent_types?: Database["public"]["Enums"]["consent_type"][];
+          contact_id?: number;
+          created_at?: string;
+          expires_at?: string;
+          id?: never;
+          token_hash?: string;
+          used_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "consent_revocation_tokens_contact_id_fkey";
+            columns: ["contact_id"];
+            isOneToOne: false;
+            referencedRelation: "crm_contacts";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       consents: {
         Row: {
+          attempt_ref: string | null;
           consent_type: Database["public"]["Enums"]["consent_type"];
           contact_id: number;
           created_at: string;
@@ -529,9 +600,12 @@ export type Database = {
           granted: boolean;
           id: number;
           source: string | null;
+          verification_method: string | null;
+          verified_at: string | null;
         };
         ComputedFields: never;
         Insert: {
+          attempt_ref?: string | null;
           consent_type: Database["public"]["Enums"]["consent_type"];
           contact_id: number;
           created_at?: string;
@@ -539,8 +613,11 @@ export type Database = {
           granted: boolean;
           id?: never;
           source?: string | null;
+          verification_method?: string | null;
+          verified_at?: string | null;
         };
         Update: {
+          attempt_ref?: string | null;
           consent_type?: Database["public"]["Enums"]["consent_type"];
           contact_id?: number;
           created_at?: string;
@@ -548,6 +625,8 @@ export type Database = {
           granted?: boolean;
           id?: never;
           source?: string | null;
+          verification_method?: string | null;
+          verified_at?: string | null;
         };
         Relationships: [
           {
@@ -952,6 +1031,7 @@ export type Database = {
       event_types: {
         Row: {
           created_at: string;
+          dedupe_by_anonymous: boolean;
           description: string | null;
           funnel_order: number | null;
           funnel_stage: Database["public"]["Enums"]["crm_stage"] | null;
@@ -962,6 +1042,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           created_at?: string;
+          dedupe_by_anonymous?: boolean;
           description?: string | null;
           funnel_order?: number | null;
           funnel_stage?: Database["public"]["Enums"]["crm_stage"] | null;
@@ -971,6 +1052,7 @@ export type Database = {
         };
         Update: {
           created_at?: string;
+          dedupe_by_anonymous?: boolean;
           description?: string | null;
           funnel_order?: number | null;
           funnel_stage?: Database["public"]["Enums"]["crm_stage"] | null;
@@ -2075,6 +2157,14 @@ export type Database = {
       };
       has_role: { Args: { p_role: Database["public"]["Enums"]["app_role"] }; Returns: boolean };
       is_staff: { Args: Record<PropertyKey, never>; Returns: boolean };
+      issue_consent_revocation_token: {
+        Args: {
+          p_consent_types: Database["public"]["Enums"]["consent_type"][];
+          p_contact_id: number;
+          p_ttl?: string;
+        };
+        Returns: string;
+      };
       match_ai_knowledge: {
         Args: { p_match_count?: number; p_min_similarity?: number; p_query_embedding: string };
         Returns: {
@@ -2094,6 +2184,33 @@ export type Database = {
           o_landing_page_id: number;
         }[];
       };
+      revoke_contact_consent_by_token: {
+        Args: { p_token: string };
+        Returns: {
+          contact_id: number;
+          revoked: Database["public"]["Enums"]["consent_type"][];
+        }[];
+      };
+      save_enneagram_result: {
+        Args: {
+          p_answers: Json;
+          p_attempt_ref: string;
+          p_consents?: Json;
+          p_email: string;
+          p_full_name: string;
+          p_ip_hash?: string;
+          p_phone: string;
+          p_primary_type: string;
+          p_properties?: Json;
+          p_scores: Json;
+          p_scoring_version: string;
+          p_utm?: Json;
+        };
+        Returns: {
+          assessment_id: number;
+          contact_id: number;
+        }[];
+      };
       sync_user_contact: {
         Args: { p_email: string; p_meta: Json; p_user_id: string };
         Returns: undefined;
@@ -2110,6 +2227,13 @@ export type Database = {
           p_utm?: Json;
         };
         Returns: number;
+      };
+      verify_assessment_submission: {
+        Args: { p_attempt_ref: string; p_method: string; p_verified_phone: string };
+        Returns: {
+          assessments_verified: number;
+          consents_verified: number;
+        }[];
       };
       voice_anomalies: {
         Args: {
@@ -2214,7 +2338,14 @@ export type Database = {
     };
     Enums: {
       app_role: "admin" | "collaborator" | "partner" | "client";
-      consent_type: "terms" | "privacy" | "marketing" | "ai_memory" | "enneagram_profile_share";
+      consent_type:
+        | "terms"
+        | "privacy"
+        | "marketing"
+        | "ai_memory"
+        | "enneagram_profile_share"
+        | "assessment_storage"
+        | "whatsapp_messages";
       crm_lead_stage: "new" | "onboarding" | "qualifying" | "handed_off" | "in_care" | "closed";
       crm_stage:
         | "visitor"
@@ -2342,7 +2473,15 @@ export const Constants = {
   public: {
     Enums: {
       app_role: ["admin", "collaborator", "partner", "client"],
-      consent_type: ["terms", "privacy", "marketing", "ai_memory", "enneagram_profile_share"],
+      consent_type: [
+        "terms",
+        "privacy",
+        "marketing",
+        "ai_memory",
+        "enneagram_profile_share",
+        "assessment_storage",
+        "whatsapp_messages",
+      ],
       crm_lead_stage: ["new", "onboarding", "qualifying", "handed_off", "in_care", "closed"],
       crm_stage: [
         "visitor",

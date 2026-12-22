@@ -1,7 +1,7 @@
 import type { Question } from "@/data/enneagram";
 import type { Answers } from "./scoring";
 
-export type Phase = "intro" | "reminder" | "quiz" | "results";
+export type Phase = "intro" | "reminder" | "quiz" | "card" | "results";
 
 export type QuizState = {
   phase: Phase;
@@ -16,7 +16,25 @@ export type QuizAction =
   | { type: "answer"; value: number }
   | { type: "back" }
   | { type: "forward" }
-  | { type: "restart" };
+  | { type: "restart" }
+  /** Cartão: "Ver meu resultado sem guardar" (nível C). */
+  | { type: "skip_card" }
+  /** Cartão: o servidor confirmou a gravação. */
+  | { type: "card_saved" }
+  /** Resultado: reabre o cartão (faixa "Guardar meu resultado"). */
+  | { type: "open_card" }
+  /**
+   * Capa: retoma o resultado guardado no aparelho. `results` vale para quem já guardou no servidor
+   * (sem respostas no aparelho) e para quem escolheu "ver sem guardar"; `card` só para quem ainda
+   * não decidiu e precisa das respostas completas.
+   */
+  | { type: "show_results"; destination: "results"; answers?: Answers }
+  | { type: "show_results"; destination: "card"; answers: Answers };
+
+export type QuizReducerOptions = {
+  /** Fase 0a ligada: depois da última resposta vem o cartão, antes do resultado. */
+  withCard: boolean;
+};
 
 export const initialQuizState: QuizState = { phase: "intro", index: 0, answers: {} };
 
@@ -25,7 +43,10 @@ export const initialQuizState: QuizState = { phase: "intro", index: 0, answers: 
  * então dois cliques/teclas seguidos nunca sobrescrevem a mesma pergunta: o segundo sempre
  * responde a pergunta seguinte.
  */
-export function createQuizReducer(items: readonly Question[]) {
+export function createQuizReducer(
+  items: readonly Question[],
+  { withCard }: QuizReducerOptions = { withCard: false },
+) {
   const lastIndex = items.length - 1;
 
   return function quizReducer(state: QuizState, action: QuizAction): QuizState {
@@ -46,8 +67,20 @@ export function createQuizReducer(items: readonly Question[]) {
         if (!Number.isInteger(action.value) || action.value < 1 || action.value > 5) return state;
         const answers = { ...state.answers, [current.id]: action.value };
         return state.index >= lastIndex
-          ? { phase: "results", index: state.index, answers }
+          ? { phase: withCard ? "card" : "results", index: state.index, answers }
           : { phase: "quiz", index: state.index + 1, answers };
+      }
+      case "skip_card":
+      case "card_saved":
+        return state.phase === "card" ? { ...state, phase: "results" } : state;
+      case "open_card":
+        return withCard && state.phase === "results" ? { ...state, phase: "card" } : state;
+      case "show_results": {
+        if (!withCard || state.phase !== "intro") return state;
+        const answers = action.answers ?? {};
+        const complete = items.every((item) => answers[item.id] !== undefined);
+        if (action.destination === "card" && !complete) return state;
+        return { phase: action.destination, index: lastIndex, answers };
       }
       case "back":
         return state.phase === "quiz" && state.index > 0

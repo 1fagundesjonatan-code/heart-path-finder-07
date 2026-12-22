@@ -105,7 +105,7 @@ export function Quiz({
         )}
       </div>
       <div className="mb-10">
-        <div className="flex items-center justify-between text-[11px] uppercase tracking-[0.2em] text-muted-foreground">
+        <div className="flex items-center justify-between text-xs uppercase tracking-[0.2em] text-muted-foreground">
           <span className="flex items-center gap-1">
             <span>
               Pergunta {index + 1} <span className="text-foreground/50">/ {total}</span>

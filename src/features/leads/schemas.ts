@@ -78,8 +78,10 @@ export const leadRowSchema = z.object({
   last_interaction_at: z.string().nullable(),
   /** Valor de properties.source do primeiro lead_captured (ex.: "waitlist"). */
   capture_source: z.string().nullable(),
-  /** Último registro de consentimento de marketing; null = nunca respondeu. */
+  /** Último registro de consentimento de marketing JÁ VERIFICADO; null = nunca respondeu ou só há registro pendente. */
   marketing_consent: z.boolean().nullable(),
+  /** O último registro de marketing ainda não foi verificado (não vale para decidir envio). */
+  marketing_consent_pending: z.boolean(),
   first_channel: z.string().nullable(),
   first_campaign: z.string().nullable(),
   first_touch: touchSchema,
@@ -116,7 +118,7 @@ export const rawLeadSchema = z.object({
   first_channel: z.object({ name: z.string() }).nullable(),
   first_campaign: z.object({ name: z.string() }).nullable(),
   events: z.array(z.object({ properties: jsonObject })),
-  consents: z.array(z.object({ granted: z.boolean() })),
+  consents: z.array(z.object({ granted: z.boolean(), verified_at: z.string().nullable() })),
 });
 export type RawLead = z.infer<typeof rawLeadSchema>;
 
@@ -125,5 +127,7 @@ export const leadConsentSchema = z.object({
   granted: z.boolean(),
   document_version: z.string(),
   created_at: z.string(),
+  /** Nulo = pendente de verificação (o contato ainda não provou posse do canal). */
+  verified_at: z.string().nullable(),
 });
 export type LeadConsent = z.infer<typeof leadConsentSchema>;

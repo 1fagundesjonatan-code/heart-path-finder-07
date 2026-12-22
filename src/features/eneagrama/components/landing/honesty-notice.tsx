@@ -1,5 +1,6 @@
 import { Eye } from "lucide-react";
 import { honesty } from "../../content";
+import { isAssessmentCardEnabled } from "../../flags";
 
 export function HonestyNotice() {
   return (
@@ -13,6 +14,10 @@ export function HonestyNotice() {
           {honesty.title}
         </h2>
         <div className="mt-5 space-y-4 text-pretty text-[17px] leading-[1.65] text-foreground/85">
+          <p>
+            {honesty.lead +
+              (isAssessmentCardEnabled() ? honesty.endings.cardOn : honesty.endings.cardOff)}
+          </p>
           {honesty.paragraphs.map((text) => (
             <p key={text}>{text}</p>
           ))}

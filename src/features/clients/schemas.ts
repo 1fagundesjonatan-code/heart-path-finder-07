@@ -78,6 +78,8 @@ export const clientDetailSchema = z.object({
       granted: z.boolean(),
       document_version: z.string(),
       at: z.string(),
+      /** Nulo = pendente de verificação (não vale para decidir envio nem para o Guia). */
+      verified_at: z.string().nullable(),
     }),
   ),
   activity: z.array(z.object({ event_name: z.string(), occurred_at: z.string() })),

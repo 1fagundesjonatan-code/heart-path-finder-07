@@ -31,7 +31,7 @@ const BASE_COLUMNS = `id, user_id, full_name, email, phone, stage, created_at, l
   last_utm_source, last_utm_medium, last_utm_campaign, last_utm_content, last_utm_term,
   first_channel:acquisition_channels!crm_contacts_first_channel_id_fkey(name),
   first_campaign:campaigns!crm_contacts_first_campaign_id_fkey(name),
-  consents(granted)`;
+  consents(granted, verified_at)`;
 // !inner na lista de espera: só devolve contatos que têm o evento com essa origem.
 const SELECT_ALL = `${BASE_COLUMNS}, events(properties)`;
 const SELECT_WAITLIST = `${BASE_COLUMNS}, events!inner(properties)`;
@@ -114,14 +114,14 @@ export const exportLeadsFn = createServerFn({ method: "GET" })
     };
   });
 
-/** Último registro de cada finalidade (o ledger é append-only). */
+/** Último registro de cada finalidade (o ledger é append-only). `verified_at` nulo = pendente de verificação. */
 export const getLeadConsentsFn = createServerFn({ method: "GET" })
   .middleware([requireRole(STAFF_ROLES)])
   .inputValidator((data: unknown) => leadConsentsInputSchema.parse(data))
   .handler(async ({ data, context }): Promise<LeadConsent[]> => {
     const { data: rows, error } = await context.supabase
       .from("consents")
-      .select("consent_type, granted, document_version, created_at")
+      .select("consent_type, granted, document_version, created_at, verified_at")
       .eq("contact_id", data.contactId)
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })

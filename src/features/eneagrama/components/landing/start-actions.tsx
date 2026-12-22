@@ -8,30 +8,41 @@ import { startLabel } from "./start-label";
 
 type Props = {
   saved: SavedProgress | null;
+  /** Há um resultado completo guardado no aparelho (fase 0a): o botão principal vira "Ver meu resultado". */
+  hasResult?: boolean;
   onStart: () => void;
   onResume: () => void;
+  onShowResult?: () => void;
   onDiscard: () => void;
   className?: string;
 };
 
-export function StartActions({ saved, onStart, onResume, onDiscard, className }: Props) {
+export function StartActions({
+  saved,
+  hasResult = false,
+  onStart,
+  onResume,
+  onShowResult,
+  onDiscard,
+  className,
+}: Props) {
   const [confirming, setConfirming] = useState(false);
 
   return (
     <div className={cn("flex flex-col items-start gap-3", className)}>
       <StartCta
-        label={startLabel(saved)}
-        onClick={saved ? onResume : onStart}
+        label={startLabel(saved, hasResult)}
+        onClick={hasResult && onShowResult ? onShowResult : saved ? onResume : onStart}
         className="min-w-[17rem]"
       />
 
-      {saved && !confirming && (
+      {(saved || hasResult) && !confirming && (
         <button type="button" onClick={() => setConfirming(true)} className={textLinkClass}>
           {hero.restartLabel}
         </button>
       )}
 
-      {saved && confirming && (
+      {(saved || hasResult) && confirming && (
         <div
           role="alertdialog"
           aria-label={hero.restartConfirm}

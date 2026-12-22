@@ -1,20 +1,14 @@
 import { createServerFn } from "@tanstack/react-start";
-import { getRequestHeader } from "@tanstack/react-start/server";
 import { createServiceRoleClient } from "@/integrations/supabase/admin-client.server";
 import { buildCaptureLeadArgs } from "../build-lead";
-import { isRateLimited } from "../rate-limit";
+import { clientIp } from "@/lib/client-ip.server";
+import { isRateLimited } from "@/lib/rate-limit";
 import { MIN_FILL_MS, waitlistInputSchema } from "../schemas";
 
 export type JoinWaitlistResult = { ok: true } | { ok: false; message: string };
 
 const RATE_LIMIT = 5;
 const RATE_WINDOW_MS = 10 * 60 * 1000;
-
-function clientIp(): string | null {
-  const forwarded =
-    getRequestHeader("x-vercel-forwarded-for") ?? getRequestHeader("x-forwarded-for");
-  return forwarded?.split(",")[0]?.trim() || getRequestHeader("x-real-ip") || null;
-}
 
 // public-server-fn: formulário público da lista de espera; protegido por honeypot, tempo mínimo e rate limit por IP.
 export const joinWaitlistFn = createServerFn({ method: "POST" })

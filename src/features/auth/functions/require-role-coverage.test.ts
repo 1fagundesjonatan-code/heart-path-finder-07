@@ -4,7 +4,14 @@ import { describe, expect, test } from "vitest";
 
 const SRC_DIR = join(process.cwd(), "src");
 const PUBLIC_MARKER = "// public-server-fn";
-const EXPECTED_PUBLIC = ["getAuthContext", "joinWaitlistFn", "signInFn", "signOutFn"];
+const EXPECTED_PUBLIC = [
+  "getAuthContext",
+  "joinWaitlistFn",
+  "saveResultFn",
+  "signInFn",
+  "signOutFn",
+  "trackTestCompletedFn",
+];
 
 function listSourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -56,7 +63,7 @@ describe("server functions", () => {
     expect(uses.every((u) => u.name !== "(anônima)")).toBe(true);
   });
 
-  test("apenas as funções esperadas são públicas (sessão e lista de espera)", () => {
+  test("apenas as funções esperadas são públicas (sessão, lista de espera e cartão do teste)", () => {
     expect(
       uses
         .filter((u) => u.isPublic)

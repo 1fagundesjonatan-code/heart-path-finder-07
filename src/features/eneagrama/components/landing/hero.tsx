@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import { EmphasisText, Eyebrow } from "@/features/landing/components/section-header";
 import { InkCardBackground } from "@/features/landing/components/ink-card-background";
-import { hero } from "../../content";
+import { hero, resultAccess } from "../../content";
 import type { SavedProgress } from "../../domain/saved-progress";
 import { EnneagramSymbol } from "./enneagram-symbol";
 import { StartActions } from "./start-actions";
@@ -12,12 +12,24 @@ const enter = (step: number): CSSProperties => ({ animationDelay: `${step * STAG
 type Props = {
   total: number;
   saved: SavedProgress | null;
+  hasResult?: boolean;
+  resultSaved?: boolean;
   onStart: () => void;
   onResume: () => void;
+  onShowResult?: () => void;
   onDiscard: () => void;
 };
 
-export function Hero({ total, saved, onStart, onResume, onDiscard }: Props) {
+export function Hero({
+  total,
+  saved,
+  hasResult = false,
+  resultSaved = false,
+  onStart,
+  onResume,
+  onShowResult,
+  onDiscard,
+}: Props) {
   const nextQuestion = saved ? Object.keys(saved.answers).length + 1 : 0;
   return (
     <section
@@ -60,8 +72,10 @@ export function Hero({ total, saved, onStart, onResume, onDiscard }: Props) {
           <div style={enter(4)} className="hero-in mt-10">
             <StartActions
               saved={saved}
+              hasResult={hasResult}
               onStart={onStart}
               onResume={onResume}
+              onShowResult={onShowResult}
               onDiscard={onDiscard}
             />
           </div>
@@ -69,8 +83,14 @@ export function Hero({ total, saved, onStart, onResume, onDiscard }: Props) {
             style={enter(5)}
             className="hero-in mt-5 text-sm tabular-nums leading-relaxed text-muted-foreground"
           >
-            {saved ? hero.savedMeta(nextQuestion, total) : hero.meta(total)}
-            {saved && (
+            {hasResult
+              ? resultSaved
+                ? resultAccess.metaSaved
+                : resultAccess.meta
+              : saved
+                ? hero.savedMeta(nextQuestion, total)
+                : hero.meta(total)}
+            {saved && !hasResult && (
               <span className="mt-1 block text-[13px] text-muted-foreground/80">
                 {hero.savedNote}
               </span>

@@ -44,7 +44,7 @@ export function leadsToCsv(leads: readonly LeadRow[]): string {
       lead.first_touch.source,
       lead.first_touch.medium,
       lead.first_touch.campaign,
-      consentLabel(lead.marketing_consent),
+      consentLabel(lead.marketing_consent, lead.marketing_consent_pending),
       STAGE_LABELS[lead.stage],
       formatDateTime(lead.created_at),
     ]

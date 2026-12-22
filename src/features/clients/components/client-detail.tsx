@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -12,6 +13,7 @@ import {
   eventLabel,
   formatDate,
   formatDateTime,
+  PENDING_VERIFICATION_LABEL,
   STAGE_LABELS,
 } from "../domain/labels";
 import { getClientDetailFn } from "../functions/clients-fns";
@@ -149,7 +151,7 @@ function EnneagramCard({ detail }: { detail: ClientDetailData }) {
   );
 }
 
-function ConsentsCard({ consents }: { consents: ClientDetailData["consents"] }) {
+export function ConsentsCard({ consents }: { consents: ClientDetailData["consents"] }) {
   return (
     <SectionCard title="Consentimentos" description="Último registro de cada finalidade.">
       {consents.length === 0 ? (
@@ -163,6 +165,11 @@ function ConsentsCard({ consents }: { consents: ClientDetailData["consents"] }) 
                 <span className={consent.granted ? "text-foreground" : ""}>
                   {consent.granted ? "Concedido" : "Revogado"}
                 </span>
+                {consent.verified_at ? null : (
+                  <Badge variant="outline" className="ml-2">
+                    {PENDING_VERIFICATION_LABEL}
+                  </Badge>
+                )}
                 {" em "}
                 <span className="tabular-nums">{formatDate(consent.at)}</span>
                 {` (v. ${consent.document_version})`}

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import {
   Legend,
   PolarAngleAxis,
@@ -20,15 +20,45 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { types } from "@/data/enneagram";
-import { computeDimensionScore, computeScores, DIMENSIONS, type Answers } from "../domain/scoring";
+import { dimensionScore, rankSummary, type ResultSummary } from "../domain/result-summary";
+import { DIMENSIONS } from "../domain/scoring";
+import { EraseDeviceButton } from "./erase-device-button";
 import { NonDiagnosticNotice } from "./non-diagnostic-notice";
 
 const FOCUS_RING =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
 const RADAR_COLORS = ["var(--primary)", "var(--foreground)", "var(--muted-foreground)"];
 
-export function Results({ answers, onRestart }: { answers: Answers; onRestart: () => void }) {
-  const ranking = useMemo(() => computeScores(answers), [answers]);
+type ResultsProps = {
+  summary: ResultSummary;
+  /** Apaga o resultado do aparelho (botão "Apagar deste aparelho"). Ausente com o cartão desligado. */
+  onErase?: () => void;
+  /** O resultado já está guardado no servidor (só muda o texto do aviso de apagar). */
+  isSaved?: boolean;
+  onRestart: () => void;
+  /** Texto do diálogo de refazer, conforme o resultado esteja ou não guardado. */
+  restartNote: string;
+  /** Leva o foco ao título ao chegar (vindo do cartão), para o leitor de tela anunciar a tela nova. */
+  focusTitle?: boolean;
+  /** Faixa no topo: "Resultado guardado" ou o convite "Guardar meu resultado". */
+  banner?: ReactNode;
+};
+
+export function Results({
+  summary,
+  onErase,
+  isSaved = false,
+  onRestart,
+  restartNote,
+  focusTitle = false,
+  banner,
+}: ResultsProps) {
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (focusTitle) titleRef.current?.focus();
+  }, [focusTitle]);
+
+  const ranking = useMemo(() => rankSummary(summary), [summary]);
   const [top, second] = ranking;
   const focus = ranking.slice(0, 3);
   const t = types[top.type];
@@ -40,20 +70,26 @@ export function Results({ answers, onRestart }: { answers: Answers; onRestart: (
       DIMENSIONS.map((d) => {
         const row: Record<string, number | string> = { dimension: d.label };
         for (const f of ranking.slice(0, 3)) {
-          row[`T${f.type}`] = computeDimensionScore(answers, f.type, d.key);
+          row[`T${f.type}`] = dimensionScore(summary, f.type, d.key);
         }
         return row;
       }),
-    [answers, ranking],
+    [summary, ranking],
   );
 
   return (
     <section aria-labelledby="resultado-titulo" className="mx-auto max-w-4xl px-6 py-16 md:py-24">
+      {banner}
       <div className="flex items-center gap-3 text-xs font-medium uppercase tracking-[0.16em] text-foreground/70">
         <span aria-hidden="true" className="h-0.5 w-6 shrink-0 bg-primary" />
         Seu resultado
       </div>
-      <h1 id="resultado-titulo" className="mt-4 font-serif text-5xl leading-[1.05] md:text-7xl">
+      <h1
+        id="resultado-titulo"
+        ref={titleRef}
+        tabIndex={-1}
+        className="mt-4 font-serif text-5xl leading-[1.05] outline-none md:text-7xl"
+      >
         {t.name}
       </h1>
       <p className="mt-6 max-w-2xl text-lg leading-relaxed text-muted-foreground">{t.short}</p>
@@ -118,7 +154,7 @@ export function Results({ answers, onRestart }: { answers: Answers; onRestart: (
               <PolarRadiusAxis
                 angle={90}
                 domain={[0, 100]}
-                tick={{ fill: "var(--muted-foreground)", fontSize: 10 }}
+                tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
                 stroke="var(--border)"
               />
               {focus.map((s, i) => (
@@ -176,7 +212,7 @@ export function Results({ answers, onRestart }: { answers: Answers; onRestart: (
 
       {second && (
         <div className="mt-10 rounded-3xl border border-dashed border-border bg-card/50 p-6 md:p-8">
-          <div className="text-[11px] uppercase tracking-[0.22em] text-accent-foreground/70">
+          <div className="text-xs uppercase tracking-[0.22em] text-accent-foreground/70">
             Tipo secundário próximo
           </div>
           <div className="mt-2 font-serif text-2xl">{types[second.type].name}</div>
@@ -188,7 +224,7 @@ export function Results({ answers, onRestart }: { answers: Answers; onRestart: (
       )}
 
       <div className="mt-10 rounded-2xl border border-border bg-secondary/40 p-6 md:p-8">
-        <h2 className="text-[11px] font-sans uppercase tracking-[0.2em] text-muted-foreground">
+        <h2 className="text-xs font-sans uppercase tracking-[0.2em] text-muted-foreground">
           Sobre o subtipo
         </h2>
         <p className="mt-3 text-[15px] leading-relaxed text-foreground/85">
@@ -218,9 +254,7 @@ export function Results({ answers, onRestart }: { answers: Answers; onRestart: (
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>Refazer o Mapa Inicial?</AlertDialogTitle>
-              <AlertDialogDescription>
-                Seu resultado atual não fica salvo. Ao refazer, ele será perdido.
-              </AlertDialogDescription>
+              <AlertDialogDescription>{restartNote}</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Manter resultado</AlertDialogCancel>
@@ -235,6 +269,7 @@ export function Results({ answers, onRestart }: { answers: Answers; onRestart: (
         >
           Imprimir / salvar PDF
         </button>
+        {onErase ? <EraseDeviceButton isSaved={isSaved} onErase={onErase} /> : null}
       </div>
     </section>
   );
@@ -243,9 +278,7 @@ export function Results({ answers, onRestart }: { answers: Answers; onRestart: (
 function Block({ title, body }: { title: string; body: string }) {
   return (
     <div className="rounded-2xl border border-border bg-card p-6">
-      <h2 className="font-sans text-[11px] uppercase tracking-[0.2em] text-foreground/70">
-        {title}
-      </h2>
+      <h2 className="font-sans text-xs uppercase tracking-[0.2em] text-foreground/70">{title}</h2>
       <p className="mt-3 text-[15px] leading-relaxed text-foreground/85">{body}</p>
     </div>
   );
@@ -254,7 +287,7 @@ function Block({ title, body }: { title: string; body: string }) {
 function Mini({ label, values }: { label: string; values: string[] }) {
   return (
     <div className="rounded-2xl border border-border bg-card p-6">
-      <h2 className="font-sans text-[11px] uppercase tracking-[0.2em] text-muted-foreground">
+      <h2 className="font-sans text-xs uppercase tracking-[0.2em] text-muted-foreground">
         {label}
       </h2>
       <div className="mt-3 font-serif text-xl">{values.join(" · ")}</div>

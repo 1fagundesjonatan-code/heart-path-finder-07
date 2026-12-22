@@ -5,6 +5,9 @@
 
 begin;
 
+-- fixture: as avaliacoes inseridas por este teste sao de dono conhecido (em producao verified_at nao tem default e nasce pendente)
+alter table public.assessments alter column verified_at set default now();
+
 -- usuários confirmados: o trigger cria perfil, papel client e contato (inclusive para equipe e profissional, R11)
 insert into auth.users (id, email, aud, role, raw_user_meta_data, email_confirmed_at)
 values
@@ -38,6 +41,7 @@ begin
          (v_alice, 'marketing', 'v2', false),
          (v_bruno, 'enneagram_profile_share', 'v1', true),
          (v_bruno, 'enneagram_profile_share', 'v1', false);
+  update public.consents set verified_at = now(), verification_method = 'legacy_backfill' where verified_at is null;  -- fixture: consentimento de dono conhecido
 
   insert into public.assessments (user_id, contact_id, instrument, status, completed_at)
   values ('c0000000-0000-0000-0000-000000000011', v_alice, 'enneagram_likert_v1', 'completed', now()) returning id into v_a_id;

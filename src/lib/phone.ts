@@ -22,6 +22,33 @@ export function isValidBrPhone(raw: string): boolean {
   return toNationalDigits(raw) !== null;
 }
 
+/** Celular brasileiro: DDD + 9 dígitos começando em 9 (11 dígitos). Fixo (10 dígitos) não vale. */
+export function isValidBrMobile(raw: string): boolean {
+  return toNationalDigits(raw)?.length === 11;
+}
+
+export type BrMobileIssue = "empty" | "short" | "ddd" | "not_mobile";
+
+/** Dígitos nacionais sem validar: tira o 55 quando há "+" ou mais de 11 dígitos. */
+function nationalDigitsOf(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  const hasDdi = raw.trim().startsWith("+") || digits.length > 11;
+  return hasDdi && digits.startsWith(BR_DDI) ? digits.slice(BR_DDI.length) : digits;
+}
+
+/**
+ * Por que um número não vale como celular (null = vale). Serve só para escolher a mensagem de
+ * erro; `isValidBrMobile` continua sendo a regra. Os dois nunca divergem (coberto em teste).
+ */
+export function brMobileIssue(raw: string): BrMobileIssue | null {
+  if (isValidBrMobile(raw)) return null;
+  const national = nationalDigitsOf(raw);
+  if (national.length === 0) return "empty";
+  if (national.length >= 2 && !/^[1-9][1-9]/.test(national)) return "ddd";
+  if (national.length < 10) return "short";
+  return "not_mobile";
+}
+
 /** Máscara de digitação: (11) 91234-5678 ou (11) 1234-5678. */
 export function formatBrPhoneInput(raw: string): string {
   let digits = raw.replace(/\D/g, "");
