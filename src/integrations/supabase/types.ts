@@ -390,11 +390,34 @@ export type Database = {
           },
         ];
       };
+      assessment_submit_log: {
+        Row: {
+          created_at: string;
+          id: number;
+          ip_hash: string | null;
+          phone_hash: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: never;
+          ip_hash?: string | null;
+          phone_hash: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: never;
+          ip_hash?: string | null;
+          phone_hash?: string;
+        };
+        Relationships: [];
+      };
       assessments: {
         Row: {
           anonymous_id: string | null;
           answered_count: number;
           answers: Json | null;
+          attempt_ref: string | null;
           completed_at: string | null;
           contact_id: number | null;
           created_at: string;
@@ -404,12 +427,14 @@ export type Database = {
           status: string;
           updated_at: string;
           user_id: string | null;
+          verified_at: string | null;
         };
         ComputedFields: never;
         Insert: {
           anonymous_id?: string | null;
           answered_count?: number;
           answers?: Json | null;
+          attempt_ref?: string | null;
           completed_at?: string | null;
           contact_id?: number | null;
           created_at?: string;
@@ -419,11 +444,13 @@ export type Database = {
           status?: string;
           updated_at?: string;
           user_id?: string | null;
+          verified_at?: string | null;
         };
         Update: {
           anonymous_id?: string | null;
           answered_count?: number;
           answers?: Json | null;
+          attempt_ref?: string | null;
           completed_at?: string | null;
           contact_id?: number | null;
           created_at?: string;
@@ -433,6 +460,7 @@ export type Database = {
           status?: string;
           updated_at?: string;
           user_id?: string | null;
+          verified_at?: string | null;
         };
         Relationships: [
           {
@@ -529,6 +557,8 @@ export type Database = {
           granted: boolean;
           id: number;
           source: string | null;
+          verification_method: string | null;
+          verified_at: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -539,6 +569,8 @@ export type Database = {
           granted: boolean;
           id?: never;
           source?: string | null;
+          verification_method?: string | null;
+          verified_at?: string | null;
         };
         Update: {
           consent_type?: Database["public"]["Enums"]["consent_type"];
@@ -548,6 +580,8 @@ export type Database = {
           granted?: boolean;
           id?: never;
           source?: string | null;
+          verification_method?: string | null;
+          verified_at?: string | null;
         };
         Relationships: [
           {
@@ -952,6 +986,7 @@ export type Database = {
       event_types: {
         Row: {
           created_at: string;
+          dedupe_by_anonymous: boolean;
           description: string | null;
           funnel_order: number | null;
           funnel_stage: Database["public"]["Enums"]["crm_stage"] | null;
@@ -962,6 +997,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           created_at?: string;
+          dedupe_by_anonymous?: boolean;
           description?: string | null;
           funnel_order?: number | null;
           funnel_stage?: Database["public"]["Enums"]["crm_stage"] | null;
@@ -971,6 +1007,7 @@ export type Database = {
         };
         Update: {
           created_at?: string;
+          dedupe_by_anonymous?: boolean;
           description?: string | null;
           funnel_order?: number | null;
           funnel_stage?: Database["public"]["Enums"]["crm_stage"] | null;
@@ -2094,6 +2131,26 @@ export type Database = {
           o_landing_page_id: number;
         }[];
       };
+      save_enneagram_result: {
+        Args: {
+          p_answers: Json;
+          p_attempt_ref: string;
+          p_consents?: Json;
+          p_email: string;
+          p_full_name: string;
+          p_ip_hash?: string;
+          p_phone: string;
+          p_primary_type: string;
+          p_properties?: Json;
+          p_scores: Json;
+          p_scoring_version: string;
+          p_utm?: Json;
+        };
+        Returns: {
+          assessment_id: number;
+          contact_id: number;
+        }[];
+      };
       sync_user_contact: {
         Args: { p_email: string; p_meta: Json; p_user_id: string };
         Returns: undefined;
@@ -2110,6 +2167,13 @@ export type Database = {
           p_utm?: Json;
         };
         Returns: number;
+      };
+      verify_contact_consents: {
+        Args: { p_contact_id: number; p_method: string };
+        Returns: {
+          assessments_verified: number;
+          consents_verified: number;
+        }[];
       };
       voice_anomalies: {
         Args: {
@@ -2214,7 +2278,14 @@ export type Database = {
     };
     Enums: {
       app_role: "admin" | "collaborator" | "partner" | "client";
-      consent_type: "terms" | "privacy" | "marketing" | "ai_memory" | "enneagram_profile_share";
+      consent_type:
+        | "terms"
+        | "privacy"
+        | "marketing"
+        | "ai_memory"
+        | "enneagram_profile_share"
+        | "assessment_storage"
+        | "whatsapp_messages";
       crm_lead_stage: "new" | "onboarding" | "qualifying" | "handed_off" | "in_care" | "closed";
       crm_stage:
         | "visitor"
@@ -2342,7 +2413,15 @@ export const Constants = {
   public: {
     Enums: {
       app_role: ["admin", "collaborator", "partner", "client"],
-      consent_type: ["terms", "privacy", "marketing", "ai_memory", "enneagram_profile_share"],
+      consent_type: [
+        "terms",
+        "privacy",
+        "marketing",
+        "ai_memory",
+        "enneagram_profile_share",
+        "assessment_storage",
+        "whatsapp_messages",
+      ],
       crm_lead_stage: ["new", "onboarding", "qualifying", "handed_off", "in_care", "closed"],
       crm_stage: [
         "visitor",
