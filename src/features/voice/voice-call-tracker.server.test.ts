@@ -950,3 +950,147 @@ describe("abertura da ligação sem esperar o tipo para sempre", () => {
     }
   });
 });
+
+describe("transcrição com a resposta enviada pelo servidor", () => {
+  const speech = {
+    sendResponse: vi.fn<(response: string | AsyncIterable<string>) => Promise<void>>(
+      async () => {},
+    ),
+  };
+
+  async function* stream(...chunks: string[]) {
+    for (const chunk of chunks) yield chunk;
+  }
+
+  async function drain(response: string | AsyncIterable<string>, limit = Infinity) {
+    if (typeof response === "string") return;
+    let taken = 0;
+    for await (const _chunk of response) {
+      taken += 1;
+      if (taken >= limit) return;
+    }
+  }
+
+  function setup(consentVersion: string | null = "2026-12-21") {
+    const repository = fakeRepository();
+    const tracker = createVoiceCallTracker(repository, {
+      phoneDataEnabled: true,
+      retryDelaysMs: [],
+      endWaitMs: 0,
+    });
+    tracker.bind({ conversationId: "conv_1", caller, platform: null, consentVersion });
+    speech.sendResponse.mockImplementation(async (response) => drain(response));
+    return { repository, tracker };
+  }
+
+  async function closedTranscript(
+    repository: ReturnType<typeof fakeRepository>,
+    tracker: ReturnType<typeof createVoiceCallTracker>,
+  ) {
+    tracker.finish("conv_1", { cleanClose: true });
+    await tracker.shutdown(1_000);
+    return vi.mocked(repository.closeCall).mock.calls[0]?.[0].transcript;
+  }
+
+  const firstTurn = [{ role: "user", content: "[inicio-da-ligacao]" }] as const;
+  const secondTurn = [
+    ...firstTurn,
+    { role: "agent", content: "Oi, Ana." },
+    { role: "user", content: "minha esposa é tipo 6" },
+  ] as const;
+
+  test("a última resposta do Guia entra na transcrição gravada", async () => {
+    const { repository, tracker } = setup();
+    await tracker.recordedSession("conv_1", firstTurn, speech).sendResponse("Oi, Ana.");
+    tracker.noteTranscript("conv_1", secondTurn);
+    await tracker
+      .recordedSession("conv_1", secondTurn, speech)
+      .sendResponse(stream("Entendi, ", "o 6 busca segurança."));
+    expect(await closedTranscript(repository, tracker)).toEqual([
+      { role: "assistant", content: "Oi, Ana." },
+      { role: "user", content: "minha esposa é tipo 6" },
+      { role: "assistant", content: "Entendi, o 6 busca segurança." },
+    ]);
+  });
+
+  test("não duplica a fala quando a transcrição do SDK já a inclui", async () => {
+    const { repository, tracker } = setup();
+    const withReply = [...secondTurn, { role: "agent", content: "Entendi." }] as const;
+    await tracker.recordedSession("conv_1", secondTurn, speech).sendResponse("Entendi.");
+    tracker.noteTranscript("conv_1", withReply);
+    expect(await closedTranscript(repository, tracker)).toEqual([
+      { role: "assistant", content: "Oi, Ana." },
+      { role: "user", content: "minha esposa é tipo 6" },
+      { role: "assistant", content: "Entendi." },
+    ]);
+  });
+
+  test("turno interrompido grava só o trecho que chegou a ser enviado", async () => {
+    const { repository, tracker } = setup();
+    tracker.noteTranscript("conv_1", secondTurn);
+    speech.sendResponse.mockImplementation(async (response) => drain(response, 1));
+    await tracker
+      .recordedSession("conv_1", secondTurn, speech)
+      .sendResponse(stream("O 6 busca ", "segurança e ", "vínculo."));
+    expect(await closedTranscript(repository, tracker)).toEqual([
+      { role: "assistant", content: "Oi, Ana." },
+      { role: "user", content: "minha esposa é tipo 6" },
+      { role: "assistant", content: "O 6 busca" },
+    ]);
+  });
+
+  test("frase de espera e resposta ficam na mesma fala, e a recuperação vira outro trecho", async () => {
+    const { repository, tracker } = setup();
+    tracker.noteTranscript("conv_1", secondTurn);
+    const recorded = tracker.recordedSession("conv_1", secondTurn, speech);
+    await recorded.sendResponse(stream("Deixa eu pensar um instante. ", "O 6 busca segurança."));
+    await recorded.sendResponse("Desculpa, me perdi.");
+    expect(await closedTranscript(repository, tracker)).toEqual([
+      { role: "assistant", content: "Oi, Ana." },
+      { role: "user", content: "minha esposa é tipo 6" },
+      {
+        role: "assistant",
+        content: "Deixa eu pensar um instante. O 6 busca segurança. Desculpa, me perdi.",
+      },
+    ]);
+  });
+
+  test("a despedida é gravada como fala do Guia", async () => {
+    const { repository, tracker } = setup();
+    tracker.noteTranscript("conv_1", secondTurn);
+    await tracker
+      .recordedSession("conv_1", secondTurn, speech)
+      .sendResponse("Nosso tempo acabou, Ana. Foi um prazer.");
+    expect(await closedTranscript(repository, tracker)).toContainEqual({
+      role: "assistant",
+      content: "Nosso tempo acabou, Ana. Foi um prazer.",
+    });
+  });
+
+  test("resposta de um turno antigo não entra no lugar da última", async () => {
+    const { repository, tracker } = setup();
+    tracker.noteTranscript("conv_1", secondTurn);
+    await tracker.recordedSession("conv_1", secondTurn, speech).sendResponse("Resposta nova.");
+    await tracker.recordedSession("conv_1", firstTurn, speech).sendResponse("Atrasada.");
+    expect(await closedTranscript(repository, tracker)).toEqual([
+      { role: "assistant", content: "Oi, Ana." },
+      { role: "user", content: "minha esposa é tipo 6" },
+      { role: "assistant", content: "Resposta nova." },
+    ]);
+  });
+
+  test("sem consentimento nada é gravado, nem a resposta", async () => {
+    const { repository, tracker } = setup(null);
+    tracker.noteTranscript("conv_1", secondTurn);
+    await tracker.recordedSession("conv_1", secondTurn, speech).sendResponse("Entendi.");
+    expect(await closedTranscript(repository, tracker)).toEqual([]);
+  });
+
+  test("a resposta continua sendo enviada ao Speech Engine", async () => {
+    const { tracker } = setup();
+    tracker.noteTranscript("conv_1", secondTurn);
+    speech.sendResponse.mockClear();
+    await tracker.recordedSession("conv_1", secondTurn, speech).sendResponse("Entendi.");
+    expect(speech.sendResponse).toHaveBeenCalledWith("Entendi.");
+  });
+});

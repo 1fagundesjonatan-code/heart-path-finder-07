@@ -75,6 +75,29 @@ export function transcriptToTurns(transcript: SpeechTranscript): VoiceTurn[] {
   });
 }
 
+/** Quantas falas da pessoa a transcrição tem (inclusive o sinal de início): identifica o turno a que uma resposta pertence. */
+export function countUserTurns(transcript: SpeechTranscript): number {
+  return transcript.filter((message) => message.role === "user").length;
+}
+
+/** O que o servidor de fato enviou ao Speech Engine em resposta à fala de ordem `userOrdinal` (a n-ésima da pessoa). */
+export type SentReply = { userOrdinal: number; text: string };
+
+/**
+ * Transcrição final da ligação. O Speech Engine manda a transcrição ANTES de cada resposta, então a
+ * última do Guia nunca vem nela; o servidor sabe o que enviou. Acrescenta essa resposta só quando ela é
+ * do último turno da pessoa e a transcrição ainda não tem fala do Guia depois dele (sem duplicar).
+ */
+export function withFinalReply(
+  transcript: SpeechTranscript,
+  reply: SentReply | null,
+): SpeechTranscript {
+  const text = reply?.text.trim();
+  if (!reply || !text || reply.userOrdinal !== countUserTurns(transcript)) return transcript;
+  if (transcript.at(-1)?.role !== "user") return transcript;
+  return [...transcript, { role: "agent", content: text }];
+}
+
 /**
  * Histórico que vai ao modelo: o fim das ligações anteriores (memória) seguido do fim da ligação
  * atual (janela de `callWindow` turnos), ajustado à regra do Claude (começa e termina no usuário).
