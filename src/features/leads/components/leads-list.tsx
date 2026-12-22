@@ -227,8 +227,9 @@ function EmptyState({ hasFilters }: { hasFilters: boolean }) {
   );
 }
 
-function MarketingBadge({ value }: { value: boolean | null }) {
-  return <Badge variant={value ? "default" : "outline"}>{consentLabel(value)}</Badge>;
+function MarketingBadge({ lead }: { lead: LeadRow }) {
+  const { marketing_consent: value, marketing_consent_pending: pending } = lead;
+  return <Badge variant={value ? "default" : "outline"}>{consentLabel(value, pending)}</Badge>;
 }
 
 function QualifyButton({ lead }: { lead: LeadRow }) {
@@ -302,7 +303,7 @@ function LeadsTable({ leads, onOpen }: { leads: LeadRow[]; onOpen: (id: number) 
                   <OriginCell lead={lead} />
                 </TableCell>
                 <TableCell>
-                  <MarketingBadge value={lead.marketing_consent} />
+                  <MarketingBadge lead={lead} />
                 </TableCell>
                 <TableCell>{STAGE_LABELS[lead.stage]}</TableCell>
                 <TableCell className="tabular-nums">{formatDate(lead.created_at)}</TableCell>
@@ -343,7 +344,7 @@ function LeadsCards({ leads, onOpen }: { leads: LeadRow[]; onOpen: (id: number) 
               <span>{leadOriginLabel(lead)}</span>
               <span>{STAGE_LABELS[lead.stage]}</span>
               <span className="tabular-nums">{formatDate(lead.created_at)}</span>
-              <MarketingBadge value={lead.marketing_consent} />
+              <MarketingBadge lead={lead} />
             </div>
             <QualifyButton lead={lead} />
           </li>

@@ -6,6 +6,7 @@ function captureSource(raw: RawLead): string | null {
 }
 
 export function toLeadRow(raw: RawLead): LeadRow {
+  const latestMarketing = raw.consents[0];
   return {
     id: raw.id,
     full_name: raw.full_name,
@@ -16,7 +17,9 @@ export function toLeadRow(raw: RawLead): LeadRow {
     created_at: raw.created_at,
     last_interaction_at: raw.last_interaction_at,
     capture_source: captureSource(raw),
-    marketing_consent: raw.consents[0]?.granted ?? null,
+    marketing_consent: latestMarketing?.verified_at ? latestMarketing.granted : null,
+    marketing_consent_pending:
+      latestMarketing !== undefined && latestMarketing.verified_at === null,
     first_channel: raw.first_channel?.name ?? null,
     first_campaign: raw.first_campaign?.name ?? null,
     first_touch: {

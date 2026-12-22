@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import type { ReactNode } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -24,6 +25,7 @@ import {
   leadDisplayName,
   leadOriginLabel,
   STAGE_LABELS,
+  PENDING_VERIFICATION_LABEL,
 } from "../domain/labels";
 import { getLeadConsentsFn } from "../functions/leads-fns";
 import { EDITABLE_STAGES, type LeadRow, type LeadTouch } from "../schemas";
@@ -163,6 +165,11 @@ function ConsentsSection({ contactId }: { contactId: number }) {
                 <span className={consent.granted ? "text-foreground" : ""}>
                   {consent.granted ? "Concedido" : "Revogado"}
                 </span>
+                {consent.verified_at ? null : (
+                  <Badge variant="outline" className="ml-2">
+                    {PENDING_VERIFICATION_LABEL}
+                  </Badge>
+                )}
                 {" em "}
                 <span className="tabular-nums">{formatDate(consent.created_at)}</span>
                 {` (v. ${consent.document_version})`}

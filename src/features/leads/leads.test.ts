@@ -32,7 +32,7 @@ const raw: RawLead = {
   first_channel: { name: "Instagram" },
   first_campaign: null,
   events: [{ properties: { source: "waitlist" } }],
-  consents: [{ granted: true }],
+  consents: [{ granted: true, verified_at: "2026-11-30T12:05:00Z" }],
 };
 
 describe("listLeadsInputSchema", () => {
@@ -73,6 +73,14 @@ describe("toLeadRow", () => {
     expect(row.capture_source).toBeNull();
     expect(row.marketing_consent).toBeNull();
     expect(row.has_account).toBe(true);
+  });
+
+  it("consentimento de marketing pendente de verificação não conta como resposta", () => {
+    const row = toLeadRow({ ...raw, consents: [{ granted: true, verified_at: null }] });
+    expect(row.marketing_consent).toBeNull();
+    expect(row.marketing_consent_pending).toBe(true);
+    expect(toLeadRow(raw).marketing_consent_pending).toBe(false);
+    expect(toLeadRow({ ...raw, consents: [] }).marketing_consent_pending).toBe(false);
   });
 
   it("ignora source que não é texto", () => {
