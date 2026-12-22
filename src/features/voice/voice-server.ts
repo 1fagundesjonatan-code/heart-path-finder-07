@@ -551,10 +551,12 @@ async function attachEngine(id: string): Promise<void> {
   const engine = await elevenlabs.speechEngine.get(id);
   type TranscriptHandler = NonNullable<Parameters<typeof engine.attach>[2]["onTranscript"]>;
   const handleTranscript = async (
-    ...[transcript, signal, session]: Parameters<TranscriptHandler>
+    ...[transcript, signal, rawSession]: Parameters<TranscriptHandler>
   ) => {
-    const conversationId = session.conversationId ?? "";
-    sessions.set(conversationId, session);
+    const conversationId = rawSession.conversationId ?? "";
+    // tudo o que sai para o Speech Engine passa por aqui: a transcrição gravada leva o que o Guia de fato falou
+    const session = tracker.recordedSession(conversationId, transcript, rawSession);
+    sessions.set(conversationId, rawSession);
     tracker.noteTranscript(conversationId, transcript);
     const call = await tracker.waitForCall(conversationId, BIND_WAIT_MS);
     if (!call) {

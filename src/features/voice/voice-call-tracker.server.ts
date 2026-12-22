@@ -18,7 +18,10 @@ import {
 } from "./domain/voice-call-records";
 import {
   MEMORY_TURN_LIMIT,
+  countUserTurns,
   transcriptToTurns,
+  withFinalReply,
+  type SentReply,
   type SpeechTranscript,
   type VoiceCaller,
   type VoiceTurn,
@@ -53,6 +56,8 @@ type CallEntry = {
   nextTurnIndex: () => number;
   agentVersionRecorded: boolean;
   transcript: SpeechTranscript | null;
+  /** O que o servidor enviou ao Speech Engine no turno mais recente; completa a transcrição no fechamento. */
+  lastReply: SentReply | null;
   signals: CallEndSignals;
   /** A pessoa aceitou gravar a transcrição; sem isso só as métricas são gravadas. */
   consent: boolean;
@@ -186,6 +191,28 @@ export function createVoiceCallTracker(
     return timer;
   }
 
+  /**
+   * Registra texto que o servidor enviou ao Speech Engine no turno da fala `userOrdinal`. `chunk` continua
+   * a mesma fala; `segment` é um envio novo no mesmo turno (ex.: frase de recuperação). Sem consentimento
+   * não guarda nada; turno mais antigo que o já registrado (resposta interrompida que ainda escorre) é ignorado.
+   */
+  function noteReply(
+    conversationId: string,
+    userOrdinal: number,
+    text: string,
+    kind: "chunk" | "segment",
+  ): void {
+    const entry = calls.get(conversationId);
+    if (!entry?.consent || !text) return;
+    const current = entry.lastReply;
+    if (current && userOrdinal < current.userOrdinal) return;
+    const sameTurn = current !== null && current.userOrdinal === userOrdinal;
+    const joiner = sameTurn && kind === "segment" ? " " : "";
+    update(conversationId, {
+      lastReply: { userOrdinal, text: sameTurn ? `${current.text}${joiner}${text}` : text },
+    });
+  }
+
   /** Decide o `end_reason` com os sinais de agora, tira a ligação do mapa e grava o fechamento. */
   function finalize(conversationId: string, cleanClose: boolean): void {
     const entry = calls.get(conversationId);
@@ -203,7 +230,9 @@ export function createVoiceCallTracker(
             .closeCall({
               callId,
               // sem consentimento a conversa não é gravada: só o fechamento e as métricas
-              transcript: entry.consent ? transcriptToTurns(entry.transcript ?? []) : [],
+              transcript: entry.consent
+                ? transcriptToTurns(withFinalReply(entry.transcript ?? [], entry.lastReply))
+                : [],
               endedAt,
               signals,
             })
@@ -269,6 +298,7 @@ export function createVoiceCallTracker(
         nextTurnIndex: createTurnCounter().next,
         agentVersionRecorded: false,
         transcript: null,
+        lastReply: null,
         signals: { cleanClose: false, sessionError: false },
         consent,
         startedAtMs: startedAt.getTime(),
@@ -330,6 +360,37 @@ export function createVoiceCallTracker(
 
     noteTranscript(conversationId: string, transcript: SpeechTranscript): void {
       update(conversationId, { transcript });
+    },
+
+    /**
+     * Sessão que registra tudo o que é enviado ao Speech Engine: a string inteira (depois de enviada) ou cada
+     * trecho do stream, no instante em que o SDK o consome; se a resposta é interrompida, só o que saiu fica.
+     * `transcript` é o que disparou o turno (define a que fala da pessoa a resposta pertence).
+     */
+    recordedSession(
+      conversationId: string,
+      transcript: SpeechTranscript,
+      session: { sendResponse(response: string | AsyncIterable<string>): Promise<void> },
+    ): { sendResponse(response: string | AsyncIterable<string>): Promise<void> } {
+      const userOrdinal = countUserTurns(transcript);
+      return {
+        sendResponse: async (response) => {
+          if (typeof response === "string") {
+            await session.sendResponse(response);
+            noteReply(conversationId, userOrdinal, response, "segment");
+            return;
+          }
+          const source = response;
+          async function* recorded(): AsyncGenerator<string> {
+            for await (const chunk of source) {
+              // antes do yield: o SDK envia o trecho assim que o recebe, e um `return` na interrupção não roda o que vem depois
+              noteReply(conversationId, userOrdinal, chunk, "chunk");
+              yield chunk;
+            }
+          }
+          await session.sendResponse(recorded());
+        },
+      };
     },
 
     noteSessionError(conversationId: string): void {
