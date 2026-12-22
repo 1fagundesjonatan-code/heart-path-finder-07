@@ -87,7 +87,7 @@ services:
       - key: EXPO_PUBLIC_VOICE_API_URL
         value: https://guia-voz.onrender.com
       - key: EXPO_PUBLIC_SUPPORT_WHATSAPP
-        value: "554791258170"
+        value: "5548991502150"
     routes:
       - type: rewrite
         source: /*
