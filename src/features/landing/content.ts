@@ -258,7 +258,7 @@ export const finalCta = {
   launchLink: "Ver o que chega no lançamento",
 };
 
-// shortcut: rotas legais ainda não existem (pendência 7).
+// Rotas legais: /termos e /privacidade (src/routes), com o texto de docs/legal/.
 export const pendingRoutes = {
   privacy: "/privacidade",
   terms: "/termos",

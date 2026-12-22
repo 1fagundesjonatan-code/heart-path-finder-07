@@ -4,10 +4,12 @@ import viteReact from "@vitejs/plugin-react";
 import { nitro } from "nitro/vite";
 import { defineConfig } from "vite";
 import tsconfigPaths from "vite-tsconfig-paths";
+import { legalDocsPlugin } from "./src/features/legal/vite-plugin.ts";
 
 export default defineConfig(({ command }) => ({
   resolve: { dedupe: ["react", "react-dom", "@tanstack/react-router", "@tanstack/react-start"] },
   plugins: [
+    legalDocsPlugin(),
     tsconfigPaths(),
     tanstackStart({
       // Entry com wrapper de erro SSR (src/server.ts).
