@@ -1,6 +1,12 @@
 import { loadEnv } from "vite";
 import { describe, expect, it } from "vitest";
-import { assertAssessmentCardReady, launchBlockers } from "./launch-readiness";
+import { pendingRoutes } from "@/features/landing/content";
+import {
+  assertAssessmentCardReady,
+  LEGAL_ROUTES,
+  launchBlockers,
+  missingLegalRoutes,
+} from "./launch-readiness";
 
 const approved = {
   terms: "2026-12-30.v1",
@@ -9,6 +15,7 @@ const approved = {
 };
 const ON = { VITE_ASSESSMENT_CARD_ENABLED: "true" };
 const KEY = "k".repeat(32);
+const ROUTES = ["index.tsx", "termos.tsx", "privacidade/index.tsx"];
 
 describe("launchBlockers", () => {
   it("aponta cada versão provisória e o contato em placeholder", () => {
@@ -16,6 +23,7 @@ describe("launchBlockers", () => {
       versions: { ...approved, marketing: "provisorio-2026-12-22.v1", ai_memory: " Provisorio-x" },
       supportContact: "o nosso suporte [CONTATO A DEFINIR]",
       ipHashKey: KEY,
+      routeFiles: ROUTES,
     });
     expect(blockers).toHaveLength(3);
   });
@@ -26,15 +34,52 @@ describe("launchBlockers", () => {
         versions: approved,
         supportContact: "suporte@theselfmap.com.br",
         ipHashKey: KEY,
+        routeFiles: ROUTES,
       }),
     ).toEqual([]);
   });
 
   it("exige a chave do HMAC do IP com pelo menos 32 caracteres", () => {
-    const ready = { versions: approved, supportContact: "suporte@theselfmap.com.br" };
+    const ready = {
+      versions: approved,
+      supportContact: "suporte@theselfmap.com.br",
+      routeFiles: ROUTES,
+    };
     expect(launchBlockers(ready)).toHaveLength(1);
     expect(launchBlockers({ ...ready, ipHashKey: "k".repeat(31) })).toHaveLength(1);
     expect(launchBlockers({ ...ready, ipHashKey: KEY })).toEqual([]);
+  });
+});
+
+describe("rotas legais", () => {
+  it("as rotas exigidas são as dos links do cartão", () => {
+    expect([...LEGAL_ROUTES].sort()).toEqual(Object.values(pendingRoutes).sort());
+  });
+
+  it("aceita termos.tsx, termos.index.tsx e termos/index.tsx", () => {
+    for (const file of ["termos.tsx", "termos.index.tsx", "termos/index.tsx", "termos/index.ts"]) {
+      expect(missingLegalRoutes([file, "privacidade.tsx"])).toEqual([]);
+    }
+  });
+
+  it("aponta as que faltam e não confunde com rota parecida ou com a pasta", () => {
+    expect(missingLegalRoutes([])).toEqual(["/termos", "/privacidade"]);
+    expect(missingLegalRoutes(["termos-de-uso.tsx", "privacidade", "privacidade.css"])).toEqual([
+      "/termos",
+      "/privacidade",
+    ]);
+    expect(missingLegalRoutes(["termos.tsx"])).toEqual(["/privacidade"]);
+  });
+
+  it("com o cartão ligado e sem as rotas, o guard falha apontando cada uma", () => {
+    const input = {
+      versions: approved,
+      supportContact: "suporte@x.com.br",
+      routeFiles: ["index.tsx"],
+    };
+    const env = { ...ON, ASSESSMENT_IP_HASH_KEY: KEY };
+    expect(() => assertAssessmentCardReady(env, input)).toThrow(/\/termos/);
+    expect(() => assertAssessmentCardReady(env, input)).toThrow(/\/privacidade/);
   });
 });
 
@@ -43,6 +88,7 @@ describe("assertAssessmentCardReady", () => {
     versions: { terms: "provisorio-1" },
     supportContact: "a definir",
     ipHashKey: KEY,
+    routeFiles: ROUTES,
   };
 
   it("falha quando o cartão está ligado e há pendência", () => {
@@ -58,14 +104,14 @@ describe("assertAssessmentCardReady", () => {
   });
 
   it("passa ligado quando tudo foi aprovado", () => {
-    const ready = { versions: approved, supportContact: "suporte@x.com.br" };
+    const ready = { versions: approved, supportContact: "suporte@x.com.br", routeFiles: ROUTES };
     expect(() =>
       assertAssessmentCardReady({ ...ON, ASSESSMENT_IP_HASH_KEY: KEY }, ready),
     ).not.toThrow();
   });
 
   it("lê a chave do IP do ambiente: ligado sem ela, falha", () => {
-    const ready = { versions: approved, supportContact: "suporte@x.com.br" };
+    const ready = { versions: approved, supportContact: "suporte@x.com.br", routeFiles: ROUTES };
     expect(() => assertAssessmentCardReady(ON, ready)).toThrow(/ASSESSMENT_IP_HASH_KEY/);
   });
 });

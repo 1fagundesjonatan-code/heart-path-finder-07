@@ -56,6 +56,46 @@ describe("clientDetailSchema", () => {
   });
 });
 
+describe("clientDetailSchema: consentimentos", () => {
+  const base = {
+    contact: {
+      id: 1,
+      user_id: USER_ID,
+      full_name: "Ana",
+      email: "a@b.co",
+      phone: null,
+      stage: "active_customer",
+      notes: null,
+      created_at: "2026-11-01T10:00:00Z",
+      last_interaction_at: null,
+    },
+    enneagram_shared: false,
+    enneagram: null,
+    activity: [],
+    ai: null,
+  };
+  const consent = {
+    consent_type: "marketing",
+    granted: true,
+    document_version: "v1",
+    at: "2026-11-02T10:00:00Z",
+  };
+
+  it("aceita verified_at nulo (pendente) e com data (verificado)", () => {
+    for (const verified_at of [null, "2026-11-02T10:05:00Z"]) {
+      const parsed = clientDetailSchema.safeParse({
+        ...base,
+        consents: [{ ...consent, verified_at }],
+      });
+      expect(parsed.success).toBe(true);
+    }
+  });
+
+  it("recusa consentimento sem verified_at (o banco sempre o devolve)", () => {
+    expect(clientDetailSchema.safeParse({ ...base, consents: [consent] }).success).toBe(false);
+  });
+});
+
 describe("labels", () => {
   it("usa nome, depois e-mail, depois fallback", () => {
     expect(clientDisplayName({ full_name: " Ana ", email: "a@b.co" })).toBe("Ana");
