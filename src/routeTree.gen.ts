@@ -9,6 +9,8 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as TermosRouteImport } from './routes/termos'
+import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as EntrarRouteImport } from './routes/entrar'
 import { Route as EneagramaRouteImport } from './routes/eneagrama'
 import { Route as AdminRouteImport } from './routes/admin'
@@ -29,6 +31,16 @@ import { Route as ApiWhatsappWebhookRouteImport } from './routes/api/whatsapp/we
 import { Route as AdminConfiguracoesUsuariosRouteImport } from './routes/admin/configuracoes/usuarios'
 import { Route as AdminClientesIdRouteImport } from './routes/admin/clientes/$id'
 
+const TermosRoute = TermosRouteImport.update({
+  id: '/termos',
+  path: '/termos',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacidadeRoute = PrivacidadeRouteImport.update({
+  id: '/privacidade',
+  path: '/privacidade',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const EntrarRoute = EntrarRouteImport.update({
   id: '/entrar',
   path: '/entrar',
@@ -131,6 +143,8 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRouteWithChildren
   '/eneagrama': typeof EneagramaRoute
   '/entrar': typeof EntrarRoute
+  '/privacidade': typeof PrivacidadeRoute
+  '/termos': typeof TermosRoute
   '/admin/$modulo': typeof AdminModuloRoute
   '/admin/chat': typeof AdminChatRoute
   '/admin/integracoes': typeof AdminIntegracoesRoute
@@ -151,6 +165,8 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/eneagrama': typeof EneagramaRoute
   '/entrar': typeof EntrarRoute
+  '/privacidade': typeof PrivacidadeRoute
+  '/termos': typeof TermosRoute
   '/admin/$modulo': typeof AdminModuloRoute
   '/admin/chat': typeof AdminChatRoute
   '/admin/integracoes': typeof AdminIntegracoesRoute
@@ -173,6 +189,8 @@ export interface FileRoutesById {
   '/admin': typeof AdminRouteWithChildren
   '/eneagrama': typeof EneagramaRoute
   '/entrar': typeof EntrarRoute
+  '/privacidade': typeof PrivacidadeRoute
+  '/termos': typeof TermosRoute
   '/admin/$modulo': typeof AdminModuloRoute
   '/admin/chat': typeof AdminChatRoute
   '/admin/integracoes': typeof AdminIntegracoesRoute
@@ -196,6 +214,8 @@ export interface FileRouteTypes {
     | '/admin'
     | '/eneagrama'
     | '/entrar'
+    | '/privacidade'
+    | '/termos'
     | '/admin/$modulo'
     | '/admin/chat'
     | '/admin/integracoes'
@@ -216,6 +236,8 @@ export interface FileRouteTypes {
     | '/'
     | '/eneagrama'
     | '/entrar'
+    | '/privacidade'
+    | '/termos'
     | '/admin/$modulo'
     | '/admin/chat'
     | '/admin/integracoes'
@@ -237,6 +259,8 @@ export interface FileRouteTypes {
     | '/admin'
     | '/eneagrama'
     | '/entrar'
+    | '/privacidade'
+    | '/termos'
     | '/admin/$modulo'
     | '/admin/chat'
     | '/admin/integracoes'
@@ -259,6 +283,8 @@ export interface RootRouteChildren {
   AdminRoute: typeof AdminRouteWithChildren
   EneagramaRoute: typeof EneagramaRoute
   EntrarRoute: typeof EntrarRoute
+  PrivacidadeRoute: typeof PrivacidadeRoute
+  TermosRoute: typeof TermosRoute
   ApiChatRoute: typeof ApiChatRoute
   ApiInngestRoute: typeof ApiInngestRoute
   ApiWhatsappWebhookRoute: typeof ApiWhatsappWebhookRoute
@@ -266,6 +292,20 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/termos': {
+      id: '/termos'
+      path: '/termos'
+      fullPath: '/termos'
+      preLoaderRoute: typeof TermosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacidade': {
+      id: '/privacidade'
+      path: '/privacidade'
+      fullPath: '/privacidade'
+      preLoaderRoute: typeof PrivacidadeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/entrar': {
       id: '/entrar'
       path: '/entrar'
@@ -439,6 +479,8 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRoute: AdminRouteWithChildren,
   EneagramaRoute: EneagramaRoute,
   EntrarRoute: EntrarRoute,
+  PrivacidadeRoute: PrivacidadeRoute,
+  TermosRoute: TermosRoute,
   ApiChatRoute: ApiChatRoute,
   ApiInngestRoute: ApiInngestRoute,
   ApiWhatsappWebhookRoute: ApiWhatsappWebhookRoute,

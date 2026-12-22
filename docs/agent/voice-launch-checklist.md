@@ -257,6 +257,7 @@ Marcar só com evidência (link, captura ou consulta). Os itens P0 são condiç�
 - [ ] **P0** Textos do app coerentes com a flag. Hoje `VOICE_PHONE_DATA_ENABLED=false` (`render.yaml`) faz o Guia tratar toda ligação como a primeira e pedir o tipo de novo, e "Ver histórico" fica sempre vazio, mas a tela de fim diz "Sua conversa ficou salva... o Guia continua de onde vocês pararam" (`App.tsx`). Escolher: **(A)** lançar sem memória, trocando o texto e escondendo "Ver histórico"; ou **(B)** só lançar depois do OTP. Recomendação: (A) nas etapas 1 e 2, e (B) antes do público se a memória for promessa de produto
 - [ ] **P0** **Telefone verificado (OTP)** antes de ligar `VOICE_PHONE_DATA_ENABLED=true`, com o servidor validando a prova no `/session` e no `/history` em vez de confiar no telefone enviado. Mudar o valor no `render.yaml` (trocar só no painel é desfeito na próxima sincronização)
 - [ ] **P1** Resultado do teste do Eneagrama gravado: hoje nenhum fluxo grava `assessments`/`assessment_results` nem consentimento `ai_memory`, então `voice_caller_assessment` devolve zero linhas para todos (`voice-analytics.md`). Sem isso, o Guia sempre pergunta o tipo, e ligar a flag só entrega memória de conversa
+- [ ] **P0** `LEGAL_DOCS_APPROVED=true` (`src/features/legal/legal-docs.ts`) só com `pg_cron` agendado e verificado (`voice_purge_expired`), OTP e Mapas em produção, e os marcadores `[PENDENTE: ...]` de `docs/legal/` resolvidos: sem isso a Política descreve como fato o que o sistema ainda não cumpre
 - [ ] **P0** O Guia declara que é uma IA (F-08) e a saudação ou a tela de consentimento deixa isso claro
 - [ ] **P1** Normalização do telefone corrigida para o DDD 55 (F-10)
 - [ ] **P1** Queda separada de encerramento na tela do app; texto honesto
@@ -308,7 +309,7 @@ Marcar só com evidência (link, captura ou consulta). Os itens P0 são condiç�
 - [ ] **P0** B1 inteira aprovada em build real de TestFlight (a voz nativa nunca foi testada)
 - [ ] **P0** Decisão sobre segundo plano e tela acesa implementada (F-15, F-16)
 - [ ] **P1** **Ícone** da marca no lugar do padrão do Expo (`assets/icon.png`, README do app) e tela de abertura
-- [ ] **P1** **Número de suporte** confirmado pelo dono (`EXPO_PUBLIC_SUPPORT_WHATSAPP`, hoje `554791258170`), com atendimento definido (horário, quem responde, tempo de resposta)
+- [ ] **P1** **Número de suporte** confirmado pelo dono (`EXPO_PUBLIC_SUPPORT_WHATSAPP`, hoje `5548991502150`), com atendimento definido (horário, quem responde, tempo de resposta)
 - [ ] **P0** **TestFlight com testadores internos antes de externos**: internos primeiro (E, etapas 0 e 1); externos exigem a revisão beta da Apple
 - [ ] **P1** Para a revisão da Apple: o servidor precisa estar no ar e estável durante a análise; notas com um telefone e nome de demonstração; URL da política de privacidade; resposta sobre uso de IA e microfone
 - [ ] **P1** Canal e política de `eas update` (quem, quando, teste prévio no `preview`)
