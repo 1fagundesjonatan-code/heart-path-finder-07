@@ -5,6 +5,9 @@
 
 begin;
 
+-- fixture: as avaliacoes inseridas por este teste sao de dono conhecido (em producao verified_at nao tem default e nasce pendente)
+alter table public.assessments alter column verified_at set default now();
+
 -- usuários confirmados: o trigger cria perfil, papel client e contato (inclusive para equipe e profissional, R11)
 insert into auth.users (id, email, aud, role, raw_user_meta_data, email_confirmed_at)
 values

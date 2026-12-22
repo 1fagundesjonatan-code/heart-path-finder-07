@@ -209,7 +209,7 @@ begin
     reset role;
     raise exception 'FAIL devolveu o tipo antes da verificacao';
   end if;
-  perform * from public.verify_contact_consents((select contact_id from public.assessments where attempt_ref = 'c0000000-0000-4000-8000-000000000001'), 'whatsapp_otp');
+  perform * from public.verify_assessment_submission('c0000000-0000-4000-8000-000000000001', '(98) 95555-1001', 'whatsapp_otp');
   select * into r from public.voice_caller_assessment('(98) 95555-1001');
   reset role;
   if r.primary_type is distinct from 3 or r.contact_first_name is distinct from 'Maria'
@@ -225,7 +225,7 @@ begin
 
   -- outra pessoa: mesmo fluxo, ai_memory NAO concedido (false) => nada
   select contact_id into v_b from pg_temp.sep_save('c0000000-0000-4000-8000-000000000002', 'sep-joao@test.invalid', '(98) 95555-1002', 5, false, true, 'Joao Lima');
-  perform public.verify_contact_consents(v_b, 'whatsapp_otp');
+  perform public.verify_assessment_submission('c0000000-0000-4000-8000-000000000002', '(98) 95555-1002', 'whatsapp_otp');
   if (select count(*) from public.voice_caller_assessment('(98) 95555-1002')) <> 0 then
     raise exception 'FAIL devolveu o tipo sem ai_memory';
   end if;
@@ -301,7 +301,7 @@ begin
   -- a nova tentativa e pendente: o Guia segue com a verificada anterior (tipo 3)
   select * into r from public.voice_caller_assessment('(98) 95555-1001');
   if r.primary_type is distinct from 3 then reset role; raise exception 'FAIL pendente substituiu a verificada: %', r; end if;
-  perform * from public.verify_contact_consents(v_contact, 'whatsapp_otp');
+  perform * from public.verify_assessment_submission('c0000000-0000-4000-8000-000000000003', '(98) 95555-1001', 'whatsapp_otp');
   select * into r from public.voice_caller_assessment('(98) 95555-1001');
   reset role;
   if r.primary_type is distinct from 7 then raise exception 'FAIL o mais recente nao vale: %', r; end if;
@@ -462,15 +462,15 @@ begin
   -- 9 avaliacoes verificadas ja existentes + a chamada (pendente) = a 10a: passa
   insert into public.crm_contacts (full_name, email, phone) values ('Limite', 'sep-limite@test.invalid', '(98) 95555-1030') returning id into v_contact;
   for i in 1..9 loop
-    insert into public.assessments (contact_id, instrument, status, completed_at, answered_count)
-    values (v_contact, 'enneagram_v1', 'completed', now(), 162);
+    insert into public.assessments (contact_id, instrument, status, completed_at, answered_count, verified_at)
+    values (v_contact, 'enneagram_v1', 'completed', now(), 162, now());
   end loop;
   select * into r from pg_temp.sep_save('c0000000-0000-4000-8000-000000000020', 'sep-limite@test.invalid', '(98) 95555-1030', 2, false, true, 'Limite');
   if (select count(*) from public.assessments where contact_id = v_contact) <> 10 then raise exception 'FAIL a 10a avaliacao deveria passar'; end if;
 
   -- a 10a e pendente: nao conta. Com 10 VERIFICADAS, a proxima = 54000 e nada gravado
-  insert into public.assessments (contact_id, instrument, status, completed_at, answered_count)
-  values (v_contact, 'enneagram_v1', 'completed', now(), 162);
+  insert into public.assessments (contact_id, instrument, status, completed_at, answered_count, verified_at)
+  values (v_contact, 'enneagram_v1', 'completed', now(), 162, now());
   v_res := pg_temp.sep_expect($q$select * from pg_temp.sep_save('c0000000-0000-4000-8000-000000000021', 'sep-limite@test.invalid', '(98) 95555-1030')$q$);
   if v_res not like '54000:rate_limited%' then raise exception 'FAIL 11a nao deu 54000: %', v_res; end if;
   if (select count(*) from public.assessments where contact_id = v_contact) <> 11
@@ -561,7 +561,7 @@ begin
     raise exception 'FAIL evento result_saved vinculou user_id';
   end if;
   -- nem a verificacao do telefone vincula a conta
-  perform public.verify_contact_consents(v_contact, 'whatsapp_otp');
+  perform public.verify_assessment_submission('c0000000-0000-4000-8000-000000000041', '(98) 95555-1051', 'whatsapp_otp');
   if (select user_id from public.assessments where id = v_assessment) is not null then
     raise exception 'FAIL verificacao vinculou user_id';
   end if;

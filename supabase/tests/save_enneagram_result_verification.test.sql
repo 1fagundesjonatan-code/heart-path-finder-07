@@ -1,7 +1,8 @@
 -- Verificação de consentimento/avaliação, limites por IP-hash e telefone, dedupe de
 -- test_completed (migration 20261222000300). Fecha C1, C2, M3 e M4 do review do cartão.
 -- Plano: docs/agent/assessment-persistence-plan.md (seção 5.3.1).
--- Pré-requisito: as TRES migrations 20261222* aplicadas.
+-- Pré-requisito: as migrations 20261222* (0100 a 0400) aplicadas; a promoção é por envio
+-- (verify_assessment_submission). O ataque e a revogação têm teste próprio: assessment_verification_by_submission.test.sql.
 -- Roda inteiro em uma transação e termina em ROLLBACK: não deixa dados.
 -- Cada caso emite NOTICE 'PASS ...'; qualquer falha aborta com exceção 'FAIL ...'.
 -- Dados do teste usam e-mails @test.invalid e telefones DDD 98 (95555-xxxx).
@@ -73,7 +74,7 @@ end $$;
 do $$
 declare
   v_new constant text := 'public.save_enneagram_result(uuid, text, text, text, jsonb, jsonb, text, text, jsonb, jsonb, jsonb, text)';
-  v_ver constant text := 'public.verify_contact_consents(bigint, text)';
+  v_ver constant text := 'public.verify_assessment_submission(uuid, text, text)';
   v_res text;
 begin
   if not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'consents' and column_name = 'verified_at')
@@ -90,25 +91,28 @@ begin
   if to_regprocedure('public.save_enneagram_result(uuid, text, text, text, jsonb, jsonb, text, text, jsonb, jsonb, jsonb)') is not null then
     raise exception 'FAIL assinatura antiga da RPC ainda existe';
   end if;
-  raise notice 'PASS colunas novas, dedupe so em test_completed e assinatura antiga removida';
+  if to_regprocedure('public.verify_contact_consents(bigint, text)') is not null then
+    raise exception 'FAIL verify_contact_consents (promocao por contato) ainda existe';
+  end if;
+  raise notice 'PASS colunas novas, dedupe so em test_completed e assinaturas antigas removidas';
 
   if has_function_privilege('anon', v_new, 'execute') or has_function_privilege('authenticated', v_new, 'execute')
      or has_function_privilege('public', v_new, 'execute') or not has_function_privilege('service_role', v_new, 'execute')
      or has_function_privilege('anon', v_ver, 'execute') or has_function_privilege('authenticated', v_ver, 'execute')
      or has_function_privilege('public', v_ver, 'execute') or not has_function_privilege('service_role', v_ver, 'execute') then
-    raise exception 'FAIL grants: RPC e verify_contact_consents so para service_role';
+    raise exception 'FAIL grants: RPC e verify_assessment_submission so para service_role';
   end if;
   -- chamada real
   set local role anon;
-  v_res := pg_temp.sev_expect($q$select * from public.verify_contact_consents(1, 'whatsapp_otp')$q$);
+  v_res := pg_temp.sev_expect($q$select * from public.verify_assessment_submission('d0000000-0000-4000-8000-000000000001', '(98) 95555-2099', 'whatsapp_otp')$q$);
   reset role;
-  if v_res not like '42501:%' then raise exception 'FAIL anon executou verify_contact_consents: %', v_res; end if;
+  if v_res not like '42501:%' then raise exception 'FAIL anon executou verify_assessment_submission: %', v_res; end if;
   perform set_config('request.jwt.claims', '{"role":"authenticated","sub":"a0000000-0000-0000-0000-0000000000f1"}', true);
   set local role authenticated;
-  v_res := pg_temp.sev_expect($q$select * from public.verify_contact_consents(1, 'whatsapp_otp')$q$);
+  v_res := pg_temp.sev_expect($q$select * from public.verify_assessment_submission('d0000000-0000-4000-8000-000000000001', '(98) 95555-2099', 'whatsapp_otp')$q$);
   reset role;
-  if v_res not like '42501:%' then raise exception 'FAIL authenticated executou verify_contact_consents: %', v_res; end if;
-  raise notice 'PASS verify_contact_consents e a RPC v2 so executam como service_role';
+  if v_res not like '42501:%' then raise exception 'FAIL authenticated executou verify_assessment_submission: %', v_res; end if;
+  raise notice 'PASS verify_assessment_submission e a RPC v2 so executam como service_role';
 
   -- o log de envios e inacessivel a qualquer papel de aplicacao
   if has_table_privilege('anon', 'public.assessment_submit_log', 'select') or has_table_privilege('authenticated', 'public.assessment_submit_log', 'select')
@@ -194,7 +198,7 @@ begin
   insert into public.crm_contacts (full_name, email, phone) values ('Dona Legitima', 'sev-dona@test.invalid', '(98) 95555-2010') returning id into v_c;
   insert into public.consents (contact_id, consent_type, document_version, granted, verified_at, verification_method)
   values (v_c, 'ai_memory', 'v1', true, now(), 'whatsapp_otp');
-  insert into public.assessments (contact_id, instrument, status, completed_at) values (v_c, 'enneagram_v1', 'completed', now() - interval '1 day') returning id into v_as;
+  insert into public.assessments (contact_id, instrument, status, completed_at, verified_at) values (v_c, 'enneagram_v1', 'completed', now() - interval '1 day', now()) returning id into v_as;
   insert into public.assessment_results (assessment_id, scores, primary_type, scoring_version) values (v_as, pg_temp.sev_scores(5), '5', 'enneagram-v1');
   update public.assessments set created_at = now() - interval '1 day' where id = v_as;
 
@@ -220,7 +224,7 @@ declare
   r record;
 begin
   insert into public.crm_contacts (full_name, email, phone) values ('Fone Protegido', 'sev-fone@test.invalid', '(98) 95555-2020') returning id into v_c;
-  insert into public.assessments (contact_id, instrument, status, completed_at) values (v_c, 'enneagram_v1', 'completed', now() - interval '2 days') returning id into v_as;
+  insert into public.assessments (contact_id, instrument, status, completed_at, verified_at) values (v_c, 'enneagram_v1', 'completed', now() - interval '2 days', now()) returning id into v_as;
   insert into public.assessment_results (assessment_id, scores, primary_type) values (v_as, pg_temp.sev_scores(2), '2');
   update public.assessments set created_at = now() - interval '2 days' where id = v_as;
 
@@ -240,7 +244,7 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------
--- 5. Promoção (verify_contact_consents): libera, só o mais recente, ledger imutável
+-- 5. Promoção (verify_assessment_submission): libera só o envio verificado, ledger imutável
 -- ---------------------------------------------------------------------
 do $$
 declare
@@ -257,25 +261,26 @@ begin
     reset role; raise exception 'FAIL antes da promocao o Guia ja reconhecia';
   end if;
 
-  select * into r from public.verify_contact_consents(v_c, 'whatsapp_otp');
+  -- verifica SO a 2a tentativa (telefone em outro formato: a chave de comparacao e a mesma)
+  select * into r from public.verify_assessment_submission(pg_temp.sev_uuid(11), '+55 98 95555-2030', 'whatsapp_otp');
   if r.consents_verified <> 6 or r.assessments_verified <> 1 then
     reset role; raise exception 'FAIL contagem da promocao: %', r;
   end if;
   reset role;
 
-  -- libera: ai_memory vale; marketing = o MAIS RECENTE dos pendentes (false), nao o mais antigo (true)
+  -- libera: ai_memory vale; marketing = o da tentativa verificada (false)
   if not public.has_active_consent(v_c, 'ai_memory') or not public.has_active_consent(v_c, 'whatsapp_messages')
      or not public.has_active_consent(v_c, 'terms') or public.has_active_consent(v_c, 'marketing') then
     raise exception 'FAIL estado dos consentimentos apos promocao';
   end if;
-  if (select count(*) from public.consents where contact_id = v_c and verified_at is null) <> 6 then
-    raise exception 'FAIL as 6 linhas da 1a tentativa deveriam continuar pendentes (historico)';
+  if (select count(*) from public.consents where contact_id = v_c and verified_at is null and attempt_ref = pg_temp.sev_uuid(10)) <> 6
+     or (select count(*) from public.consents where contact_id = v_c and verified_at is not null and attempt_ref = pg_temp.sev_uuid(11)) <> 6 then
+    raise exception 'FAIL as 6 linhas da 1a tentativa deveriam seguir pendentes e as da 2a verificadas';
   end if;
   if (select count(distinct verification_method) from public.consents where contact_id = v_c and verified_at is not null) <> 1
      or (select min(verification_method) from public.consents where contact_id = v_c and verified_at is not null) <> 'whatsapp_otp' then
     raise exception 'FAIL metodo de verificacao nao registrado';
   end if;
-  -- so a avaliacao concluida mais recente foi promovida: o Guia reconhece o tipo 7
   set local role service_role;
   select * into r from public.voice_caller_assessment('(98) 95555-2030');
   reset role;
@@ -283,26 +288,30 @@ begin
   if (select count(*) from public.assessments where contact_id = v_c and verified_at is not null) <> 1 then
     raise exception 'FAIL so 1 avaliacao deveria estar verificada';
   end if;
-  raise notice 'PASS a promocao libera ai_memory e o tipo no Guia, so do registro mais recente';
+  raise notice 'PASS a promocao libera ai_memory e o tipo no Guia, so do envio verificado';
 
   -- segunda chamada: nada a promover
   set local role service_role;
-  select * into r from public.verify_contact_consents(v_c, 'whatsapp_otp');
+  select * into r from public.verify_assessment_submission(pg_temp.sev_uuid(11), '(98) 95555-2030', 'whatsapp_otp');
   reset role;
   if r.consents_verified <> 0 or r.assessments_verified <> 0 then raise exception 'FAIL promocao nao idempotente: %', r; end if;
 
   -- entradas invalidas
   set local role service_role;
-  v_res := pg_temp.sev_expect(format($q$select * from public.verify_contact_consents(%s, 'Metodo Invalido')$q$, v_c));
+  v_res := pg_temp.sev_expect(format($q$select * from public.verify_assessment_submission(%L, '(98) 95555-2030', 'Metodo Invalido')$q$, pg_temp.sev_uuid(10)));
   if v_res not like '22023:invalid_method%' then reset role; raise exception 'FAIL metodo invalido aceito: %', v_res; end if;
-  v_res := pg_temp.sev_expect(format($q$select * from public.verify_contact_consents(%s, null)$q$, v_c));
+  v_res := pg_temp.sev_expect(format($q$select * from public.verify_assessment_submission(%L, '(98) 95555-2030', null)$q$, pg_temp.sev_uuid(10)));
   if v_res not like '22023:invalid_method%' then reset role; raise exception 'FAIL metodo nulo aceito: %', v_res; end if;
-  v_res := pg_temp.sev_expect($q$select * from public.verify_contact_consents(999999999, 'whatsapp_otp')$q$);
-  if v_res not like '22023:contact_not_found%' then reset role; raise exception 'FAIL contato inexistente: %', v_res; end if;
+  v_res := pg_temp.sev_expect(format($q$select * from public.verify_assessment_submission(%L, '123', 'whatsapp_otp')$q$, pg_temp.sev_uuid(10)));
+  if v_res not like '22023:invalid_phone%' then reset role; raise exception 'FAIL telefone curto aceito: %', v_res; end if;
+  v_res := pg_temp.sev_expect($q$select * from public.verify_assessment_submission(null, '(98) 95555-2030', 'whatsapp_otp')$q$);
+  if v_res not like '22023:invalid_attempt_ref%' then reset role; raise exception 'FAIL attempt nulo aceito: %', v_res; end if;
+  v_res := pg_temp.sev_expect(format($q$select * from public.verify_assessment_submission(%L, '(98) 95555-2030', 'whatsapp_otp')$q$, pg_temp.sev_uuid(999)));
+  if v_res not like '22023:attempt_not_found%' then reset role; raise exception 'FAIL envio inexistente: %', v_res; end if;
   reset role;
-  raise notice 'PASS promocao idempotente e com validacao de metodo/contato';
+  raise notice 'PASS promocao idempotente e com validacao de metodo/telefone/envio';
 
-  -- ledger: nada alem de verificar uma linha pendente
+  -- ledger: nada alem de verificar uma linha pendente (a 1a tentativa segue pendente)
   v_res := pg_temp.sev_expect(format($q$update public.consents set granted = not granted where contact_id = %s$q$, v_c));
   if v_res not like '42501:consents_immutable%' then raise exception 'FAIL UPDATE de granted aceito: %', v_res; end if;
   v_res := pg_temp.sev_expect(format($q$update public.consents set verified_at = null, verification_method = null where contact_id = %s and verified_at is not null$q$, v_c));
@@ -311,7 +320,18 @@ begin
   if v_res not like '42501:consents_immutable%' then raise exception 'FAIL reverificacao aceita: %', v_res; end if;
   v_res := pg_temp.sev_expect(format($q$update public.consents set verified_at = now() where contact_id = %s and verified_at is null$q$, v_c));
   if v_res not like '23514:%' then raise exception 'FAIL verified_at sem metodo aceito: %', v_res; end if;
-  raise notice 'PASS ledger: so a transicao pendente -> verificado e permitida (metodo obrigatorio)';
+  v_res := pg_temp.sev_expect(format($q$update public.consents set attempt_ref = null, verified_at = now(), verification_method = 'x1' where contact_id = %s and verified_at is null$q$, v_c));
+  if v_res not like '42501:consents_immutable%' then raise exception 'FAIL attempt_ref mutavel: %', v_res; end if;
+  raise notice 'PASS ledger: so a transicao pendente -> verificado e permitida (metodo obrigatorio, attempt_ref imutavel)';
+
+  -- verificar a tentativa ANTIGA depois nao rebaixa a mais nova: vale o created_at, nao a ordem de verificacao
+  set local role service_role;
+  select * into r from public.verify_assessment_submission(pg_temp.sev_uuid(10), '(98) 95555-2030', 'whatsapp_otp');
+  select * into r from public.voice_caller_assessment('(98) 95555-2030') limit 1;
+  reset role;
+  if public.has_active_consent(v_c, 'marketing') then raise exception 'FAIL verificar o envio antigo reativou marketing'; end if;
+  if r.primary_type is distinct from 7 then raise exception 'FAIL verificar o envio antigo trocou o tipo do Guia: %', r; end if;
+  raise notice 'PASS verificar o envio antigo depois nao sobrepoe o mais recente';
 end $$;
 
 -- ---------------------------------------------------------------------
@@ -387,7 +407,7 @@ begin
   if (select count(*) from public.voice_recent_turns('5598955552040')) <> 1 then
     raise exception 'FAIL voice_recent_turns deveria depender so do consentimento da ligacao (pendente)';
   end if;
-  perform public.verify_contact_consents(v_c, 'whatsapp_otp');
+  perform public.verify_assessment_submission(pg_temp.sev_uuid(20), '(98) 95555-2040', 'whatsapp_otp');
   if (select count(*) from public.voice_recent_turns('5598955552040')) <> 1 then
     raise exception 'FAIL voice_recent_turns mudou com a verificacao do cartao';
   end if;

@@ -425,6 +425,7 @@ export type Database = {
           instrument: string;
           started_at: string;
           status: string;
+          submitted_phone_hash: string | null;
           updated_at: string;
           user_id: string | null;
           verified_at: string | null;
@@ -442,6 +443,7 @@ export type Database = {
           instrument: string;
           started_at?: string;
           status?: string;
+          submitted_phone_hash?: string | null;
           updated_at?: string;
           user_id?: string | null;
           verified_at?: string | null;
@@ -458,6 +460,7 @@ export type Database = {
           instrument?: string;
           started_at?: string;
           status?: string;
+          submitted_phone_hash?: string | null;
           updated_at?: string;
           user_id?: string | null;
           verified_at?: string | null;
@@ -548,8 +551,48 @@ export type Database = {
           },
         ];
       };
+      consent_revocation_tokens: {
+        Row: {
+          consent_types: Database["public"]["Enums"]["consent_type"][];
+          contact_id: number;
+          created_at: string;
+          expires_at: string;
+          id: number;
+          token_hash: string;
+          used_at: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          consent_types: Database["public"]["Enums"]["consent_type"][];
+          contact_id: number;
+          created_at?: string;
+          expires_at: string;
+          id?: never;
+          token_hash: string;
+          used_at?: string | null;
+        };
+        Update: {
+          consent_types?: Database["public"]["Enums"]["consent_type"][];
+          contact_id?: number;
+          created_at?: string;
+          expires_at?: string;
+          id?: never;
+          token_hash?: string;
+          used_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "consent_revocation_tokens_contact_id_fkey";
+            columns: ["contact_id"];
+            isOneToOne: false;
+            referencedRelation: "crm_contacts";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       consents: {
         Row: {
+          attempt_ref: string | null;
           consent_type: Database["public"]["Enums"]["consent_type"];
           contact_id: number;
           created_at: string;
@@ -562,6 +605,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          attempt_ref?: string | null;
           consent_type: Database["public"]["Enums"]["consent_type"];
           contact_id: number;
           created_at?: string;
@@ -573,6 +617,7 @@ export type Database = {
           verified_at?: string | null;
         };
         Update: {
+          attempt_ref?: string | null;
           consent_type?: Database["public"]["Enums"]["consent_type"];
           contact_id?: number;
           created_at?: string;
@@ -2112,6 +2157,14 @@ export type Database = {
       };
       has_role: { Args: { p_role: Database["public"]["Enums"]["app_role"] }; Returns: boolean };
       is_staff: { Args: Record<PropertyKey, never>; Returns: boolean };
+      issue_consent_revocation_token: {
+        Args: {
+          p_consent_types: Database["public"]["Enums"]["consent_type"][];
+          p_contact_id: number;
+          p_ttl?: string;
+        };
+        Returns: string;
+      };
       match_ai_knowledge: {
         Args: { p_match_count?: number; p_min_similarity?: number; p_query_embedding: string };
         Returns: {
@@ -2129,6 +2182,13 @@ export type Database = {
           o_campaign_id: number;
           o_channel_id: number;
           o_landing_page_id: number;
+        }[];
+      };
+      revoke_contact_consent_by_token: {
+        Args: { p_token: string };
+        Returns: {
+          contact_id: number;
+          revoked: Database["public"]["Enums"]["consent_type"][];
         }[];
       };
       save_enneagram_result: {
@@ -2168,8 +2228,8 @@ export type Database = {
         };
         Returns: number;
       };
-      verify_contact_consents: {
-        Args: { p_contact_id: number; p_method: string };
+      verify_assessment_submission: {
+        Args: { p_attempt_ref: string; p_method: string; p_verified_phone: string };
         Returns: {
           assessments_verified: number;
           consents_verified: number;

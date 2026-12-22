@@ -4,6 +4,9 @@
 
 begin;
 
+-- fixture: as avaliacoes inseridas por este teste sao de dono conhecido (em producao verified_at nao tem default e nasce pendente)
+alter table public.assessments alter column verified_at set default now();
+
 -- 1. phone_match_key: normalização
 do $$
 begin
